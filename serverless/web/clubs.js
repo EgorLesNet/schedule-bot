@@ -90,11 +90,11 @@
   }
   function feed(base) {
     const box = h('section', { class: 'card club-feed' });
-    let current = null, items = [], next = '', seq = 0;
+    let current = null, items = [], next = '', seq = 0, subs, notice = '';
     const load = async (more = false) => {
       const ticket = ++seq, r = await call('clubs', { ...base, action: 'feed', ...(more && next ? { before: next } : {}) });
       if (!box.isConnected || ticket !== seq) return;
-      current = r.club; next = r.next;
+      current = r.club; next = r.next; subs = r.subs;
       items = more ? [...items, ...r.items.filter((x) => !items.some((old) => old.id === x.id))] : r.items; draw();
     };
     const mutate = (p, question) => safe(async () => { if (question && !(await ask(question))) return false; await call('clubs', { ...base, ...p }); await load(); });
@@ -103,11 +103,14 @@
       const text = h('textarea', { rows: 5, maxlength: '4000', placeholder: 'Что состоится, когда и где' }); text.value = old.text || '';
       const link = h('input', { type: 'text', inputmode: 'url', value: old.url || '', placeholder: 'Ссылка на регистрацию (необязательно)' });
       return h('div', { class: 'linkform' }, title, text, link, h('button', { onclick: safe(async () => {
-        await call('clubs', { ...base, action: old.id ? 'feed_edit' : 'feed_add', id: old.id, title: title.value, text: text.value, url: link.value }); await load();
+        const r = await call('clubs', { ...base, action: old.id ? 'feed_edit' : 'feed_add', id: old.id, title: title.value, text: text.value, url: link.value });
+        notice = r.notified && r.notified.total ? 'Рассылка подписчикам: доставлено ' + r.notified.sent + ' из ' + r.notified.total : '';
+        await load();
       }) }, old.id ? 'Сохранить анонс' : 'Опубликовать анонс'));
     }
     function draw() {
       box.replaceChildren(h('h3', {}, '📢 Анонсы клуба'));
+      if (current.canManage && subs !== undefined) box.append(h('p', { class: 'muted' }, '🔔 Подписчиков: ' + subs + (notice ? ' · ' + notice : '')));
       if (current.canManage) { const slot = h('div', {}); box.append(h('button', { class: 'mini', onclick: () => slot.replaceChildren(...(slot.firstChild ? [] : [form()])) }, '＋ Новый анонс'), slot); }
       if (!items.length) box.append(h('p', { class: 'muted' }, 'Анонсов пока нет'));
       for (const n of items) {
@@ -124,6 +127,11 @@
     const retry = () => load().catch((e) => { if (box.isConnected) box.replaceChildren(h('h3', {}, '📢 Анонсы клуба'), h('p', { class: 'err' }, String(e.message || e)), h('button', { class: 'mini', onclick: retry }, 'Повторить')); });
     setTimeout(retry, 0); return box;
   }
+  function subscribeBlock(base, c) {
+    const on = !!c.subscribed;
+    return h('div', {}, h('button', { class: on ? 'mini alt' : 'mini', onclick: safe(async () => { await call('clubs', { ...base, action: on ? 'unsubscribe' : 'subscribe' }); render(); }) }, on ? '🔕 Отписаться от анонсов' : '🔔 Подписаться на анонсы'),
+      on ? h('p', { class: 'muted' }, 'Вы подписаны: новые анонсы клуба придут в чат с ботом.') : h('p', { class: 'muted' }, 'Новые анонсы клуба будут приходить в чат с ботом.'));
+  }
   async function viewClubs() {
     const d = await call('clubs', { action: 'list' });
     if ((!d.open && !d.canManage) || (d.admin && preview && !d.open)) return h('div', {}, d.admin ? h('button', { class: 'mini', onclick: () => { preview = false; render(); } }, '← К редактированию') : null,
@@ -135,6 +143,7 @@
       const about = h('section', { class: 'card club-about' }, photo(c, base), h('h3', {}, c.name), h('p', { class: 'muted' }, labels[c.status] || labels.active),
         h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, c.description ? linkify(c.description) : 'Описание пока не добавлено'));
       if (c.url) about.append(h('button', { class: 'mini', onclick: () => openLink(c.url) }, 'Открыть страницу клуба ↗'));
+      about.append(subscribeBlock(base, c));
       const tabs = h('div', { class: 'toolbar' }, ...[['feed', '📢 Анонсы'], ['att', '🗓 Занятия']].map(([k, title]) => h('button', { class: 'chip' + (clubTab === k ? ' on' : ''), onclick: () => { clubTab = k; render(); } }, title)));
       const content = clubTab === 'att' ? (window.ClubSessions ? window.ClubSessions.view(base, c) : h('p', { class: 'muted' }, 'Раздел занятий загружается…')) : feed(base);
       box.append(back(c.name, () => { clubId = null; clubTab = 'feed'; }), about, tabs, content);
@@ -143,7 +152,7 @@
     }
     if (s) {
       box.append(back(s.title, () => { sectionId = null; clubId = null; }));
-      if (!d.open) box.append(h('p', { class: 'muted' }, 'Раздел закрыт для студентов. Главам доступны только их клубы.'));
+      if (!d.open) box.append(h('p', { class: 'muted' }, 'Раздел закрыт для студентов. Главам доступны только свои клубы.'));
       if (!s.clubs.length) box.append(h('p', { class: 'muted' }, 'Клубов пока нет'));
       for (const club of s.clubs) {
         const open = () => { clubId = club.id; clubTab = 'feed'; render(); };
