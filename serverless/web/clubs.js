@@ -1,7 +1,7 @@
 // Раздел -> карточки -> страница клуба: фото/описание, затем отдельная лента анонсов.
 (function () {
   if (typeof TABS === 'undefined') return;
-  let sectionId = null, clubId = null, preview = false;
+  let sectionId = null, clubId = null, preview = false, clubTab = 'feed';
   const labels = { active: 'Работает', paused: 'Приостановлено', closed: 'Закрыт на неопределённый срок' };
   const field = (title, el) => h('label', {}, h('span', { class: 'muted' }, title), el);
   const act = (p, question) => safe(async () => {
@@ -63,12 +63,19 @@
     const name = h('input', { type: 'text', maxlength: '80', value: c.name || '', placeholder: 'Название клуба' });
     const description = h('textarea', { rows: 5, maxlength: '3000', placeholder: 'Описание клуба' }); description.value = c.description || '';
     const status = h('select', {}, Object.entries(labels).map(([value, title]) => h('option', { value, selected: value === (c.status || 'active') }, title)));
-    const heads = h('input', { type: 'text', value: (c.leaders || []).join(', '), placeholder: 'Числовые Telegram ID через запятую' });
+    const known = [...(c.heads || []).map((x) => '@' + x.name), ...(c.leaders || [])];
+    const heads = h('input', { type: 'text', value: known.join(', '), placeholder: '@username или числовой Telegram ID через запятую' });
+    const waiting = (c.heads || []).filter((x) => !x.bound).map((x) => '@' + x.name);
+    const headsNote = h('p', { class: 'muted' }, c.id && (c.heads || []).length ? 'Привязаны: ' + ((c.heads || []).filter((x) => x.bound).map((x) => '@' + x.name).join(', ') || 'нет') + (waiting.length ? '. Ждут первого входа в раздел «Клубы»: ' + waiting.join(', ') : '') : 'Доступ по @username включится, когда человек впервые откроет раздел «Клубы»: его Telegram ID запомнится.');
     const box = h('div', { class: 'linkform' }, field('Название', name), field('Описание', description), field('Статус', status),
-      admin ? field('Главы клуба (до 10 ID, не @username)', heads) : null,
+      admin ? field('Главы клуба (до 10): @username или числовой ID', heads) : null, admin ? headsNote : null,
       h('button', { onclick: act(() => {
         const p = { ...base, action: c.id ? 'club_edit' : 'club_add', name: name.value, description: description.value, status: status.value };
-        if (admin) { const ids = heads.value.trim() ? heads.value.trim().split(/[,;\s]+/) : []; if (ids.some((x) => !/^[0-9]+$/.test(x))) throw new Error('Нужны числовые Telegram ID'); p.leaders = ids.map(Number); }
+        if (admin) {
+          const tokens = heads.value.split(/[,;\s]+/).filter(Boolean);
+          if (tokens.some((x) => !/^[0-9]+$/.test(x) && !/^@?[A-Za-z][A-Za-z0-9_]{3,31}$/.test(x))) throw new Error('Укажите @username или числовой Telegram ID через запятую');
+          p.leaders = tokens.filter((x) => /^[0-9]+$/.test(x)).map(Number); p.heads = tokens.filter((x) => !/^[0-9]+$/.test(x));
+        }
         return p;
       }) }, 'Сохранить описание и настройки'));
     if (c.id) {
@@ -128,16 +135,18 @@
       const about = h('section', { class: 'card club-about' }, photo(c, base), h('h3', {}, c.name), h('p', { class: 'muted' }, labels[c.status] || labels.active),
         h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, c.description ? linkify(c.description) : 'Описание пока не добавлено'));
       if (c.url) about.append(h('button', { class: 'mini', onclick: () => openLink(c.url) }, 'Открыть страницу клуба ↗'));
-      box.append(back(c.name, () => { clubId = null; }), about, feed(base));
+      const tabs = h('div', { class: 'toolbar' }, ...[['feed', '📢 Анонсы'], ['att', '🗓 Занятия']].map(([k, title]) => h('button', { class: 'chip' + (clubTab === k ? ' on' : ''), onclick: () => { clubTab = k; render(); } }, title)));
+      const content = clubTab === 'att' ? (window.ClubSessions ? window.ClubSessions.view(base, c) : h('p', { class: 'muted' }, 'Раздел занятий загружается…')) : feed(base);
+      box.append(back(c.name, () => { clubId = null; clubTab = 'feed'; }), about, tabs, content);
       if (c.canManage || d.admin) { const slot = h('div', {}); box.append(h('section', { class: 'card' }, h('button', { class: 'mini alt', onclick: () => slot.replaceChildren(...(slot.firstChild ? [] : [editor(s.id, c, d.admin)])) }, '⚙️ Управлять клубом'), slot)); }
       return box;
     }
     if (s) {
       box.append(back(s.title, () => { sectionId = null; clubId = null; }));
-      if (!d.open) box.append(h('p', { class: 'muted' }, 'Раздел закрыт для студентов. Главам доступны только свои клубы.'));
+      if (!d.open) box.append(h('p', { class: 'muted' }, 'Раздел закрыт для студентов. Главам доступны только их клубы.'));
       if (!s.clubs.length) box.append(h('p', { class: 'muted' }, 'Клубов пока нет'));
       for (const club of s.clubs) {
-        const open = () => { clubId = club.id; render(); };
+        const open = () => { clubId = club.id; clubTab = 'feed'; render(); };
         box.append(h('section', { class: 'card', role: 'button', tabindex: '0', style: 'cursor:pointer', onclick: open, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } },
           h('h3', {}, club.name + ' ›'), h('p', { class: 'muted' }, (labels[club.status] || labels.active) + (club.canManage && !d.admin ? ' · Вы — глава клуба' : '')), h('p', { class: 'muted' }, (club.description || 'Информация и анонсы клуба').slice(0, 120))));
       }
