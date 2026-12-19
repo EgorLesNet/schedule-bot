@@ -9,6 +9,7 @@
   const listText = (items) => items.map((a, i) => (i + 1) + '. ' + label(a) + (a.user ? ' (' + a.user + ')' : '')).join('\n');
   const msg = (e) => String((e && e.message) || e);
   const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+  const OTHER = '__other__';
   const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const canScan = () => !!(tg && typeof tg.showScanQrPopup === 'function' && typeof tg.isVersionAtLeast === 'function' && tg.isVersionAtLeast('6.4'));
 
@@ -56,23 +57,32 @@
     const p = { fio: saved.fio || '', course: saved.course || d.course, faculty: saved.faculty || d.faculty };
     const fio = h('input', { type: 'text', maxlength: '100', value: p.fio || '', placeholder: 'Фамилия Имя Отчество', autocomplete: 'name' });
     const course = h('select', {}, Array.from({ length: courseCount() }, (_, i) => h('option', { value: String(i + 1), selected: String(i + 1) === String(p.course || '') }, (i + 1) + ' курс')));
-    const names = faculties();
-    if (p.faculty && !names.includes(p.faculty)) names.unshift(p.faculty);
+    const names = faculties(), custom = !!p.faculty && !names.includes(p.faculty);
     const faculty = names.length
-      ? h('select', {}, names.map((n) => h('option', { value: n, selected: n === p.faculty }, n)))
-      : h('input', { type: 'text', maxlength: '80', value: p.faculty || '', placeholder: 'Факультет' });
+      ? h('select', {}, [...names.map((n) => h('option', { value: n, selected: n === p.faculty }, n)), h('option', { value: OTHER, selected: custom }, 'Другой…')])
+      : null;
+    const other = h('input', { type: 'text', maxlength: '80', value: custom || !faculty ? p.faculty || '' : '', placeholder: 'Введите факультет' });
+    const otherBox = h('label', {}, other);
+    const isOther = () => !faculty || faculty.value === OTHER;
+    const sync = () => { otherBox.style.display = isOther() ? '' : 'none'; };
+    const getFaculty = () => (isOther() ? other.value : faculty.value).trim();
+    const setFaculty = (name) => { if (faculty && names.includes(name)) faculty.value = name; else if (faculty) { faculty.value = OTHER; other.value = name; } else other.value = name; sync(); };
+    if (faculty) faculty.addEventListener('change', sync);
+    sync();
     const cc = window.ClubConsent, agree = h('input', { type: 'checkbox' });
     const consentBlock = consented ? null : h('div', { class: 'linkform' }, h('label', {}, agree, h('span', {}, ' Даю согласие на обработку персональных данных (ФИО, курс, факультет) для учёта посещаемости занятий клубов')), cc ? cc.view() : null);
     const btn = h('button', { onclick: safe(async () => {
       if (!consented && !cc) throw new Error('Текст согласия не загрузился. Закройте и откройте приложение заново.');
       if (!consented && !agree.checked) throw new Error('Поставьте галочку согласия на обработку персональных данных');
-      await onSubmit({ fio: fio.value, course: course.value, faculty: faculty.value, consent: true, consentVersion: cc ? cc.version : '' });
+      const fac = getFaculty();
+      if (!fac) throw new Error('Укажите факультет');
+      await onSubmit({ fio: fio.value, course: course.value, faculty: fac, consent: true, consentVersion: cc ? cc.version : '' });
     }) }, submitText);
     const differs = !auto && d.course && d.faculty && (String(p.course) !== d.course || p.faculty !== d.faculty);
     const note = auto ? h('p', { class: 'muted' }, 'Курс и факультет подставлены из ваших настроек расписания.')
-      : differs ? h('button', { class: 'mini alt', onclick: () => { course.value = d.course; faculty.value = d.faculty; } }, 'Подставить из настроек: ' + d.course + ' курс, ' + d.faculty) : null;
+      : differs ? h('button', { class: 'mini alt', onclick: () => { course.value = d.course; setFaculty(d.faculty); } }, 'Подставить из настроек: ' + d.course + ' курс, ' + d.faculty) : null;
     return h('div', { class: 'linkform' }, h('label', {}, h('span', { class: 'muted' }, 'ФИО'), fio), h('label', {}, h('span', { class: 'muted' }, 'Курс'), course),
-      h('label', {}, h('span', { class: 'muted' }, 'Факультет'), faculty), note,
+      h('label', {}, h('span', { class: 'muted' }, 'Факультет'), ...(faculty ? [faculty] : [other])), ...(faculty ? [otherBox] : []), note,
       h('p', { class: 'muted' }, 'Данные запомнятся и подставятся при следующих отметках. Их видят руководители клуба и администратор приложения.'), consentBlock, btn);
   }
 
