@@ -49,7 +49,7 @@
   const faculties = () => ((typeof S !== 'undefined' && S.boot && S.boot.faculties) || []).map((f) => f.name);
   const courseCount = () => Math.min(9, Math.max(1, (typeof S !== 'undefined' && S.boot && Number(S.boot.courses)) || 6));
 
-  function profileForm(profile, submitText, onSubmit) {
+  function profileForm(profile, submitText, onSubmit, consented) {
     const d = settingsDefaults(), saved = profile || {};
     const auto = !saved.faculty && !saved.course && (d.course || d.faculty);
     const p = { fio: saved.fio || '', course: saved.course || d.course, faculty: saved.faculty || d.faculty };
@@ -60,13 +60,19 @@
     const faculty = names.length
       ? h('select', {}, names.map((n) => h('option', { value: n, selected: n === p.faculty }, n)))
       : h('input', { type: 'text', maxlength: '80', value: p.faculty || '', placeholder: 'Факультет' });
-    const btn = h('button', { onclick: safe(async () => { await onSubmit({ fio: fio.value, course: course.value, faculty: faculty.value }); }) }, submitText);
+    const cc = window.ClubConsent, agree = h('input', { type: 'checkbox' });
+    const consentBlock = consented ? null : h('div', { class: 'linkform' }, h('label', {}, agree, h('span', {}, ' Даю согласие на обработку персональных данных (ФИО, курс, факультет) для учёта посещаемости занятий клубов')), cc ? cc.view() : null);
+    const btn = h('button', { onclick: safe(async () => {
+      if (!consented && !cc) throw new Error('Текст согласия не загрузился. Закройте и откройте приложение заново.');
+      if (!consented && !agree.checked) throw new Error('Поставьте галочку согласия на обработку персональных данных');
+      await onSubmit({ fio: fio.value, course: course.value, faculty: faculty.value, consent: true, consentVersion: cc ? cc.version : '' });
+    }) }, submitText);
     const differs = !auto && d.course && d.faculty && (String(p.course) !== d.course || p.faculty !== d.faculty);
     const note = auto ? h('p', { class: 'muted' }, 'Курс и факультет подставлены из ваших настроек расписания.')
       : differs ? h('button', { class: 'mini alt', onclick: () => { course.value = d.course; faculty.value = d.faculty; } }, 'Подставить из настроек: ' + d.course + ' курс, ' + d.faculty) : null;
     return h('div', { class: 'linkform' }, h('label', {}, h('span', { class: 'muted' }, 'ФИО'), fio), h('label', {}, h('span', { class: 'muted' }, 'Курс'), course),
       h('label', {}, h('span', { class: 'muted' }, 'Факультет'), faculty), note,
-      h('p', { class: 'muted' }, 'Данные запомнятся и подставятся при следующих отметках. Их видят руководители клуба и администратор приложения.'), btn);
+      h('p', { class: 'muted' }, 'Данные запомнятся и подставятся при следующих отметках. Их видят руководители клуба и администратор приложения.'), consentBlock, btn);
   }
 
   // ---------- Экран отметки по QR (открывается по ссылке из QR или кнопкой «Сканировать») ----------
@@ -88,13 +94,13 @@
       const form = () => profileForm(r.profile, 'Сохранить данные', async (v) => {
         const res = await API({ action: 'profile_set', ...v, session: r.session.id });
         done({ ...r, profile: res.profile });
-      });
+      }, true);
       const toggle = () => { edit.replaceChildren(...(edit.firstChild ? [] : [form()])); };
       body.replaceChildren(h('section', { class: 'card' }, h('h3', {}, r.already ? '✅ Вы уже отмечены' : '✅ Вы отмечены'), h('p', {}, r.club.name), h('p', { class: 'muted' }, r.session.title),
         h('p', {}, label(r.profile)), h('button', { class: 'mini alt', onclick: toggle }, 'Изменить данные'), edit, h('button', { class: 'mini', onclick: close }, 'Готово')));
     };
     const needProfile = (r) => body.replaceChildren(h('section', { class: 'card' }, h('h3', {}, r.club.name), h('p', { class: 'muted' }, r.session.title), h('p', {}, 'Один раз укажите данные — дальше они подставятся автоматически.'),
-      profileForm(r.profile, 'Отметиться', async (v) => { done(await API({ action: 'attend', param, ...v })); })));
+      profileForm(r.profile, 'Отметиться', async (v) => { done(await API({ action: 'attend', param, ...v })); }, r.consented)));
     body.append(h('p', { class: 'muted center' }, 'Проверяем QR…'));
     let tries = 0;
     const go = async () => {
@@ -138,7 +144,7 @@
 
     function member(r) {
       const rows = r.mine.length ? r.mine.map((x) => h('p', {}, '✓ ' + x.title + ' · ' + stamp(x.at))) : [h('p', { class: 'muted' }, 'Отметок на занятиях клуба пока нет')];
-      const tip = r.hasProfile ? null : h('div', { class: 'linkform' }, h('p', {}, 'Укажите ФИО, курс и факультет в настройках — тогда отметка по QR будет ставиться сразу, без ввода данных.'),
+      const tip = r.hasProfile ? null : h('div', { class: 'linkform' }, h('p', {}, 'Укажите ФИО, курс и факультет в настройках и дайте согласие на обработку данных — тогда отметка по QR будет ставиться сразу.'),
         h('button', { class: 'mini', onclick: () => { buzz.tap(); S.tab = 'set'; render(); } }, 'Открыть настройки'));
       box.replaceChildren(title(), tip, h('p', { class: 'muted' }, 'Чтобы отметиться, отсканируйте QR-код на экране у руководителя камерой телефона.'),
         canScan() ? h('button', { onclick: () => { buzz.tap(); scanner(); } }, '📷 Сканировать QR') : null, h('h3', {}, 'Мои посещения'), ...rows);

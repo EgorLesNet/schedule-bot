@@ -3,6 +3,7 @@ import * as store from '../lib/store.js';
 import { endpoint } from '../lib/auth.js';
 import { allow } from '../lib/limit.js';
 import { loadClubs, isHead } from '../lib/clubaccess.js';
+import { CONSENT_VERSION, currentConsent, giveConsent } from '../lib/clubconsent.js';
 import { sessKey, getAttendee, addAttendee, removeAttendee, listAttendees, countAttendees, purgeSession } from '../lib/clubsess.js';
 
 // Занятия клуба: руководитель запускает занятие и показывает QR, который меняется каждые 20 секунд; участники отмечаются по QR.
@@ -43,6 +44,32 @@ function cleanProfile(p) {
   return { fio, course, faculty };
 }
 
+async function requireConsent(u, p, now) {
+  if (await currentConsent(u.id)) return;
+  if (p.consent !== true) fail('Нужно согласие на обработку персональных данных');
+  if (p.consentVersion !== CONSENT_VERSION) fail('Текст согласия обновился. Закройте и откройте приложение заново.');
+  await giveConsent(u.id, now);
+}
+
+// Отзыв согласия: удаляем профиль, согласие и все отметки пользователя на занятиях клубов
+async function erase(u) {
+  const d = await loadClubs(u);
+  let ops = 0, removed = 0, partial = false;
+  for (const s of d.sections) for (const c of s.clubs) {
+    const key = sessKey(s, c), list = await store.get(key, []);
+    let changed = false;
+    for (const x of list) {
+      if (++ops > 1500) { partial = true; break; }
+      if (!(await getAttendee(x.id, u.id))) continue;
+      await removeAttendee(x.id, u.id); removed++;
+      if (x.endedAt) { x.count = Math.max(0, (x.count || 1) - 1); changed = true; }
+    }
+    if (changed) await store.set(key, list);
+  }
+  for (const k of ['clubprofile:', 'clubconsent:', 'clubticket:', 'clubmine:']) await store.set(k + u.id, null);
+  return { removed, partial };
+}
+
 export default endpoint(async (p, u) => {
   const admin = store.isAdmin(u.username);
   const a = p.action || 'list';
@@ -57,19 +84,25 @@ export default endpoint(async (p, u) => {
   }
 
   if (a === 'profile_get') {
-    const stored = await store.get('clubprofile:' + u.id, null);
-    return { profile: stored && stored.fio ? { fio: stored.fio, course: stored.course, faculty: stored.faculty } : null };
+    const stored = await store.get('clubprofile:' + u.id, null), consent = await currentConsent(u.id);
+    return { profile: stored && stored.fio ? { fio: stored.fio, course: stored.course, faculty: stored.faculty } : null, consent: consent ? { at: consent.at, v: consent.v } : null, version: CONSENT_VERSION };
+  }
+
+  if (a === 'profile_delete') {
+    return { ok: true, ...(await erase(u)) };
   }
 
   if (a === 'profile_set') {
     const profile = { ...cleanProfile(p), at: now };
+    await requireConsent(u, p, now);
     await store.set('clubprofile:' + u.id, profile);
     const sid = text(p.session, 40);
     if (sid && /^[a-z0-9]+$/.test(sid)) {
       const old = await getAttendee(sid, u.id);
       if (old) await addAttendee(sid, { ...old, fio: profile.fio, course: profile.course, faculty: profile.faculty });
     }
-    return { profile };
+    const consent = await currentConsent(u.id);
+    return { profile, consent: { at: consent.at, v: consent.v } };
   }
 
   if (a === 'scan' || a === 'attend') {
@@ -100,14 +133,16 @@ export default endpoint(async (p, u) => {
     if (a === 'scan') {
       const tokens = await store.get('clubqr:' + sid, []);
       if (!tokens.some((t) => t.r === token && t.exp > now)) fail('QR устарел. Отсканируйте код на экране ещё раз.');
-      const profile = await store.get('clubprofile:' + u.id, null);
-      if (profile && profile.fio && profile.course && profile.faculty) { await mark(profile); return { status: 'ok', already: false, ...info, profile }; }
+      const profile = await store.get('clubprofile:' + u.id, null), consent = await currentConsent(u.id);
+      const ready = !!(profile && profile.fio && profile.course && profile.faculty);
+      if (ready && consent) { await mark(profile); return { status: 'ok', already: false, ...info, profile }; }
       await store.set('clubticket:' + u.id, { sid, exp: now + TICKET_TTL });
-      return { status: 'need_profile', ...info, profile: null };
+      return { status: 'need_profile', ...info, profile: ready ? { fio: profile.fio, course: profile.course, faculty: profile.faculty } : null, consented: !!consent };
     }
     const ticket = await store.get('clubticket:' + u.id, null);
     if (!ticket || ticket.sid !== sid || ticket.exp <= now) fail('Время ввода истекло. Отсканируйте QR ещё раз.');
     const profile = { ...cleanProfile(p), at: now };
+    await requireConsent(u, p, now);
     await store.set('clubprofile:' + u.id, profile);
     await mark(profile);
     await store.set('clubticket:' + u.id, null);
@@ -127,7 +162,7 @@ export default endpoint(async (p, u) => {
       const ids = new Set(list.map((x) => x.id));
       const mine = (await store.get('clubmine:' + u.id, [])).filter((x) => x.s === s.id && x.c === c.id && ids.has(x.sid)).slice(0, LIST_LIMIT);
       const own = await store.get('clubprofile:' + u.id, null);
-      return { canManage: false, mine, hasProfile: !!(own && own.fio) };
+      return { canManage: false, mine, hasProfile: !!(own && own.fio && (await currentConsent(u.id))) };
     }
     const sessions = [];
     for (const x of list.slice(0, p.all ? MAX_SESSIONS : LIST_LIMIT)) sessions.push({ id: x.id, title: x.title, startedAt: x.startedAt, endedAt: x.endedAt || 0, by: x.by, live: live(x), count: x.endedAt ? x.count || 0 : await countAttendees(x.id) });
