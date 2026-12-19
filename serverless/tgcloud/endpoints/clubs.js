@@ -2,11 +2,13 @@ import { EndpointError } from 'sdk';
 import * as store from '../lib/store.js';
 import { endpoint } from '../lib/auth.js';
 import { allow } from '../lib/limit.js';
+import { loadClubs, isHead, headsOf, leadersOf, normName, validName } from '../lib/clubaccess.js';
+import { purgeClub } from '../lib/clubsess.js';
 const text = (v, n) => String(v || '').trim().slice(0, n);
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 const fail = (s) => { throw new EndpointError(s); };
 const statuses = ['active', 'paused', 'closed'];
-const leaders = (c) => Array.isArray(c.leaders) ? c.leaders : [];
+const leaders = leadersOf;
 const photoKey = (s, c) => 'clubphoto:' + JSON.stringify([s.id, c.id]);
 const feedKey = (s, c) => 'clubfeed:' + JSON.stringify([s.id, c.id]);
 // Не зависит от наличия URL в серверном окружении. Telegram username и домены без схемы нормализуются.
@@ -37,14 +39,20 @@ function cleanLeaders(v) {
   if (!Array.isArray(v) || v.length > 10 || v.some((x) => !Number.isSafeInteger(x) || x <= 0)) fail('Не больше 10 положительных числовых Telegram ID');
   return [...new Set(v)];
 }
+// Главы по @username: id запоминается, когда человек первый раз заходит в раздел клубов. Уже привязанные id сохраняются.
+function cleanHeads(v, old) {
+  if (!Array.isArray(v) || v.length > 10) fail('Не больше 10 глав по @username');
+  const names = [...new Set(v.map(normName))];
+  if (names.some((x) => !validName(x))) fail('Некорректный @username: латиница, цифры и _, от 4 до 32 символов');
+  return names.map((name) => { const known = old.find((h) => h.name === name); return known && known.id ? { name, id: known.id, boundAt: known.boundAt || 0 } : { name, id: 0 }; });
+}
 export default endpoint(async (p, u) => {
   const admin = store.isAdmin(u.username);
-  let d = await store.get('clubs', null);
-  if (!d || !Array.isArray(d.sections)) d = { open: true, sections: [{ id: 'sno', title: 'СНО ГАУГН', clubs: [] }, { id: 'ssk', title: 'ССК ГАУГН', clubs: [] }] };
-  const manages = (c) => admin || leaders(c).includes(u.id);
+  let d = await loadClubs(u);
+  const manages = (c) => admin || isHead(c, u);
   const publicClub = (c) => {
-    const { leaders: hidden, ...out } = c;
-    return { ...out, canManage: manages(c), ...(admin ? { leaders: leaders(c) } : {}) };
+    const { leaders: hidden, heads: hiddenHeads, ...out } = c;
+    return { ...out, canManage: manages(c), ...(admin ? { leaders: leaders(c), heads: headsOf(c).map((h) => ({ name: h.name, bound: !!h.id })) } : {}) };
   };
   const result = () => {
     const sections = d.sections.map((s) => ({ id: s.id, title: s.title, clubs: s.clubs.filter((c) => d.open !== false || manages(c)).map(publicClub) })).filter((s) => d.open !== false || admin || s.clubs.length);
@@ -111,8 +119,9 @@ export default endpoint(async (p, u) => {
   }
   if (a === 'club_edit') {
     if (!c || !manages(c)) fail('forbidden');
-    if (!admin && p.leaders !== undefined) fail('Назначать глав клуба может только администратор');
+    if (!admin && (p.leaders !== undefined || p.heads !== undefined)) fail('Назначать глав клуба может только администратор');
     const next = fields(p, c); if (admin && p.leaders !== undefined) next.leaders = cleanLeaders(p.leaders);
+    if (admin && p.heads !== undefined) next.heads = cleanHeads(p.heads, headsOf(c));
     Object.assign(c, next); if (p.photo !== undefined) { c.photoVersion = ''; await store.set(photoKey(s, c), null); }
   } else {
     if (!admin) fail('forbidden');
@@ -124,14 +133,14 @@ export default endpoint(async (p, u) => {
       if (!s) fail('Раздел не найден');
       if (a === 'section_edit') { const title = text(p.title, 60); if (!title) fail('Введите название'); s.title = title; }
       else if (a === 'section_delete') {
-        for (const x of s.clubs) { await store.set(photoKey(s, x), null); await store.set(feedKey(s, x), null); }
+        for (const x of s.clubs) { await store.set(photoKey(s, x), null); await store.set(feedKey(s, x), null); await purgeClub(s, x); }
         d.sections = d.sections.filter((x) => x !== s);
       } else if (a === 'club_add') {
         if (s.clubs.length >= 60) fail('Не больше 60 клубов в разделе');
-        s.clubs.push({ id: id(), ...fields(p), leaders: cleanLeaders(p.leaders || []) });
+        s.clubs.push({ id: id(), ...fields(p), leaders: cleanLeaders(p.leaders || []), heads: cleanHeads(p.heads || [], []) });
       } else {
         if (!c) fail('Клуб не найден'); const i = s.clubs.indexOf(c);
-        if (a === 'club_delete') { await store.set(photoKey(s, c), null); await store.set(feedKey(s, c), null); s.clubs.splice(i, 1); }
+        if (a === 'club_delete') { await store.set(photoKey(s, c), null); await store.set(feedKey(s, c), null); await purgeClub(s, c); s.clubs.splice(i, 1); }
         else if (a === 'club_move') { const j = i + (Number(p.dir) < 0 ? -1 : 1); if (j >= 0 && j < s.clubs.length) [s.clubs[i], s.clubs[j]] = [s.clubs[j], s.clubs[i]]; }
         else fail('bad action');
       }
