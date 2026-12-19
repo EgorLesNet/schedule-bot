@@ -60,6 +60,7 @@
   }
   function editor(section, c = {}, admin = false) {
     const base = { section, club: c.id };
+    const canHeads = admin || !!(c.id && c.canManage);
     const name = h('input', { type: 'text', maxlength: '80', value: c.name || '', placeholder: 'Название клуба' });
     const description = h('textarea', { rows: 5, maxlength: '3000', placeholder: 'Описание клуба' }); description.value = c.description || '';
     const status = h('select', {}, Object.entries(labels).map(([value, title]) => h('option', { value, selected: value === (c.status || 'active') }, title)));
@@ -68,10 +69,10 @@
     const waiting = (c.heads || []).filter((x) => !x.bound).map((x) => '@' + x.name);
     const headsNote = h('p', { class: 'muted' }, c.id && (c.heads || []).length ? 'Привязаны: ' + ((c.heads || []).filter((x) => x.bound).map((x) => '@' + x.name).join(', ') || 'нет') + (waiting.length ? '. Ждут первого входа в раздел «Клубы»: ' + waiting.join(', ') : '') : 'Доступ по @username включится, когда человек впервые откроет раздел «Клубы»: его Telegram ID запомнится.');
     const box = h('div', { class: 'linkform' }, field('Название', name), field('Описание', description), field('Статус', status),
-      admin ? field('Главы клуба (до 10): @username или числовой ID', heads) : null, admin ? headsNote : null,
+      canHeads ? field('Администраторы клуба (до 10): @username или числовой ID', heads) : null, canHeads ? headsNote : null, canHeads && !admin ? h('p', { class: 'muted' }, 'Администраторы управляют клубом, анонсами и занятиями. Убрать себя из списка нельзя — это может сделать только главный администратор приложения.') : null,
       h('button', { onclick: act(() => {
         const p = { ...base, action: c.id ? 'club_edit' : 'club_add', name: name.value, description: description.value, status: status.value };
-        if (admin) {
+        if (canHeads) {
           const tokens = heads.value.split(/[,;\s]+/).filter(Boolean);
           if (tokens.some((x) => !/^[0-9]+$/.test(x) && !/^@?[A-Za-z][A-Za-z0-9_]{3,31}$/.test(x))) throw new Error('Укажите @username или числовой Telegram ID через запятую');
           p.leaders = tokens.filter((x) => /^[0-9]+$/.test(x)).map(Number); p.heads = tokens.filter((x) => !/^[0-9]+$/.test(x));

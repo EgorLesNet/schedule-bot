@@ -56,7 +56,7 @@ export default endpoint(async (p, u) => {
   const manages = (c) => admin || isHead(c, u);
   const publicClub = (c, sec) => {
     const { leaders: hidden, heads: hiddenHeads, ...out } = c;
-    return { ...out, canManage: manages(c), subscribed: !!sec && mySubs.includes(refOf(sec, c)), ...(admin ? { leaders: leaders(c), heads: headsOf(c).map((h) => ({ name: h.name, bound: !!h.id })) } : {}) };
+    return { ...out, canManage: manages(c), subscribed: !!sec && mySubs.includes(refOf(sec, c)), ...(manages(c) ? { leaders: leaders(c), heads: headsOf(c).map((h) => ({ name: h.name, bound: !!h.id })) } : {}) };
   };
   const result = () => {
     const sections = d.sections.map((s) => ({ id: s.id, title: s.title, clubs: s.clubs.filter((c) => d.open !== false || manages(c)).map((c) => publicClub(c, s)) })).filter((s) => d.open !== false || admin || s.clubs.length);
@@ -138,9 +138,12 @@ export default endpoint(async (p, u) => {
   }
   if (a === 'club_edit') {
     if (!c || !manages(c)) fail('forbidden');
-    if (!admin && (p.leaders !== undefined || p.heads !== undefined)) fail('Назначать глав клуба может только администратор');
-    const next = fields(p, c); if (admin && p.leaders !== undefined) next.leaders = cleanLeaders(p.leaders);
-    if (admin && p.heads !== undefined) next.heads = cleanHeads(p.heads, headsOf(c));
+    const next = fields(p, c); if (p.leaders !== undefined) next.leaders = cleanLeaders(p.leaders);
+    if (p.heads !== undefined) next.heads = cleanHeads(p.heads, headsOf(c));
+    if (p.leaders !== undefined || p.heads !== undefined) {
+      if (leadersOf({ leaders: next.leaders ?? c.leaders }).length + headsOf({ heads: next.heads ?? c.heads }).length > 10) fail('Не больше 10 администраторов клуба');
+      if (!admin && !isHead({ leaders: next.leaders ?? c.leaders, heads: next.heads ?? c.heads }, u)) fail('Себя из администраторов клуба может убрать только главный администратор');
+    }
     Object.assign(c, next); if (p.photo !== undefined) { c.photoVersion = ''; await store.set(photoKey(s, c), null); }
   } else {
     if (!admin) fail('forbidden');
