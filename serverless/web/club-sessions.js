@@ -8,6 +8,7 @@
   const label = (a) => a.fio + ' — ' + a.course + ' курс, ' + a.faculty;
   const listText = (items) => items.map((a, i) => (i + 1) + '. ' + label(a) + (a.user ? ' (' + a.user + ')' : '')).join('\n');
   const msg = (e) => String((e && e.message) || e);
+  const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
   const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const canScan = () => !!(tg && typeof tg.showScanQrPopup === 'function' && typeof tg.isVersionAtLeast === 'function' && tg.isVersionAtLeast('6.4'));
 
@@ -32,7 +33,7 @@
         status.textContent = 'Готовим файл…';
         const f = await build((t) => { status.textContent = t; });
         status.textContent = 'Файл готов: ' + f.name;
-        slot.replaceChildren(h('button', { class: 'mini alt', onclick: safe(async () => { await deliver(f); }) }, '⬇ Сохранить ещё раз'));
+        fill(slot, h('button', { class: 'mini alt', onclick: safe(async () => { await deliver(f); }) }, '⬇ Сохранить ещё раз'));
         await deliver(f);
       } catch (e) { status.textContent = ''; throw e; } finally { busy = false; }
     }) }, label);
@@ -88,18 +89,18 @@
     panel.append(h('div', { class: 'toolbar' }, h('button', { class: 'mini alt', onclick: () => { buzz.tap(); close(); } }, '✕ Закрыть'), h('b', {}, 'Отметка на занятии')), body);
     document.body.append(panel);
     const again = canScan() ? h('button', { class: 'mini', onclick: () => { close(); scanner(); } }, 'Сканировать ещё раз') : null;
-    const fail = (e) => body.replaceChildren(h('section', { class: 'card' }, h('h3', {}, 'Не удалось отметиться'), h('p', { class: 'err' }, msg(e)), again, h('button', { class: 'mini alt', onclick: close }, 'Закрыть')));
+    const fail = (e) => fill(body, h('section', { class: 'card' }, h('h3', {}, 'Не удалось отметиться'), h('p', { class: 'err' }, msg(e)), again, h('button', { class: 'mini alt', onclick: close }, 'Закрыть')));
     const done = (r) => {
       const edit = h('div', {});
       const form = () => profileForm(r.profile, 'Сохранить данные', async (v) => {
         const res = await API({ action: 'profile_set', ...v, session: r.session.id });
         done({ ...r, profile: res.profile });
       }, true);
-      const toggle = () => { edit.replaceChildren(...(edit.firstChild ? [] : [form()])); };
-      body.replaceChildren(h('section', { class: 'card' }, h('h3', {}, r.already ? '✅ Вы уже отмечены' : '✅ Вы отмечены'), h('p', {}, r.club.name), h('p', { class: 'muted' }, r.session.title),
+      const toggle = () => { fill(edit, ...(edit.firstChild ? [] : [form()])); };
+      fill(body, h('section', { class: 'card' }, h('h3', {}, r.already ? '✅ Вы уже отмечены' : '✅ Вы отмечены'), h('p', {}, r.club.name), h('p', { class: 'muted' }, r.session.title),
         h('p', {}, label(r.profile)), h('button', { class: 'mini alt', onclick: toggle }, 'Изменить данные'), edit, h('button', { class: 'mini', onclick: close }, 'Готово')));
     };
-    const needProfile = (r) => body.replaceChildren(h('section', { class: 'card' }, h('h3', {}, r.club.name), h('p', { class: 'muted' }, r.session.title), h('p', {}, 'Один раз укажите данные — дальше они подставятся автоматически.'),
+    const needProfile = (r) => fill(body, h('section', { class: 'card' }, h('h3', {}, r.club.name), h('p', { class: 'muted' }, r.session.title), h('p', {}, 'Один раз укажите данные — дальше они подставятся автоматически.'),
       profileForm(r.profile, 'Отметиться', async (v) => { done(await API({ action: 'attend', param, ...v })); }, r.consented)));
     body.append(h('p', { class: 'muted center' }, 'Проверяем QR…'));
     let tries = 0;
@@ -130,11 +131,11 @@
     const stop = () => { while (timers.length) clearInterval(timers.pop()); };
     const alive = () => { if (box.isConnected) return true; stop(); return false; };
     const title = () => h('h3', {}, '🗓 Занятия клуба');
-    const problem = (e) => box.replaceChildren(title(), h('p', { class: 'err' }, msg(e)), h('button', { class: 'mini', onclick: () => load() }, 'Повторить'));
+    const problem = (e) => fill(box, title(), h('p', { class: 'err' }, msg(e)), h('button', { class: 'mini', onclick: () => load() }, 'Повторить'));
 
     async function load() {
       stop();
-      box.replaceChildren(title(), h('p', { class: 'muted' }, 'Загрузка…'));
+      fill(box, title(), h('p', { class: 'muted' }, 'Загрузка…'));
       try {
         const r = await API({ ...base, action: 'list' });
         if (!alive()) return;
@@ -146,7 +147,7 @@
       const rows = r.mine.length ? r.mine.map((x) => h('p', {}, '✓ ' + x.title + ' · ' + stamp(x.at))) : [h('p', { class: 'muted' }, 'Отметок на занятиях клуба пока нет')];
       const tip = r.hasProfile ? null : h('div', { class: 'linkform' }, h('p', {}, 'Укажите ФИО, курс и факультет в настройках и дайте согласие на обработку данных — тогда отметка по QR будет ставиться сразу.'),
         h('button', { class: 'mini', onclick: () => { buzz.tap(); S.tab = 'set'; render(); } }, 'Открыть настройки'));
-      box.replaceChildren(title(), tip, h('p', { class: 'muted' }, 'Чтобы отметиться, отсканируйте QR-код на экране у руководителя камерой телефона.'),
+      fill(box, title(), tip, h('p', { class: 'muted' }, 'Чтобы отметиться, отсканируйте QR-код на экране у руководителя камерой телефона.'),
         canScan() ? h('button', { onclick: () => { buzz.tap(); scanner(); } }, '📷 Сканировать QR') : null, h('h3', {}, 'Мои посещения'), ...rows);
     }
 
@@ -161,7 +162,7 @@
         h('b', {}, (x.live ? '🟢 ' : '') + x.title), h('p', { class: 'muted' }, stamp(x.startedAt) + ' · отмечено: ' + x.count + (x.by ? ' · ' + x.by : ''))));
       const setup = r.qrApp === undefined ? null : qrSetup(r.qrApp);
       const all = r.sessions.length ? exportButton('⬇ Все занятия клуба (XLSX)', exportAll) : null;
-      box.replaceChildren(title(), live ? h('p', { class: 'muted' }, 'Идёт занятие «' + live.title + '». Откройте его, чтобы показать QR.') : null, live ? null : start,
+      fill(box, title(), live ? h('p', { class: 'muted' }, 'Идёт занятие «' + live.title + '». Откройте его, чтобы показать QR.') : null, live ? null : start,
         ...(rows.length ? rows : [h('p', { class: 'muted' }, 'Занятий пока нет')]), r.total > r.sessions.length ? h('p', { class: 'muted' }, 'Показаны последние ' + r.sessions.length + ' из ' + r.total) : null, all, setup);
       if (live) livePanel(live);
     }
@@ -199,12 +200,12 @@
 
     async function detail(s) {
       stop();
-      box.replaceChildren(title(), h('p', { class: 'muted' }, 'Загрузка…'));
+      fill(box, title(), h('p', { class: 'muted' }, 'Загрузка…'));
       try {
         const r = await API({ ...base, action: 'session_get', session: s.id });
         if (!alive()) return;
         const draw = async () => detail(s);
-        box.replaceChildren(title(), h('button', { class: 'mini alt', onclick: () => load() }, '← К списку'), h('h3', {}, r.session.title),
+        fill(box, title(), h('button', { class: 'mini alt', onclick: () => load() }, '← К списку'), h('h3', {}, r.session.title),
           h('p', { class: 'muted' }, stamp(r.session.startedAt) + ' · отмечено: ' + r.attendees.length), ...attendeeRows(r.attendees, r.session, draw),
           h('button', { class: 'mini', onclick: () => copy(r.session.title + '\n' + stamp(r.session.startedAt) + '\n' + listText(r.attendees)) }, 'Скопировать список'),
           exportButton('⬇ Скачать XLSX', async () => ({ bytes: XLSX.build(XLSX.sessionRows(r.attendees), { widths: XLSX.widths.session }), name: XLSX.fileName([club.name || 'Клуб', r.session.title, XLSX.msk(r.session.startedAt).date]) })),
@@ -233,7 +234,7 @@
           if (!alive()) return;
           if (!r.link) { warn.textContent = 'Не удалось получить имя бота для ссылки. Повторите позже.'; return; }
           warn.textContent = '';
-          qr.replaceChildren(h('div', { html: QR.svg(r.link, { size }) }));
+          fill(qr, h('div', { html: QR.svg(r.link, { size }) }));
           total.textContent = String(r.count);
           nextAt = Date.now() + REFRESH_MS;
         } catch (e) { warn.textContent = msg(e); nextAt = Date.now() + 5000; } finally { busy = false; }
@@ -244,10 +245,10 @@
           const r = await API({ ...base, action: 'session_get', session: s.id });
           if (!alive()) return;
           shown = r.attendees; total.textContent = String(r.attendees.length);
-          list.replaceChildren(...attendeeRows(r.attendees.slice().reverse(), s, refreshList));
+          fill(list, ...attendeeRows(r.attendees.slice().reverse(), s, refreshList));
         } catch (e) {}
       };
-      box.replaceChildren(title(), h('button', { class: 'mini alt', onclick: () => load() }, '← К списку'), h('h3', {}, s.title),
+      fill(box, title(), h('button', { class: 'mini alt', onclick: () => load() }, '← К списку'), h('h3', {}, s.title),
         h('p', { class: 'muted' }, 'Покажите QR участникам. Код меняется каждые 20 секунд.'), qr, left, warn,
         h('p', {}, 'Отмечено: ', total),
         h('button', { class: 'mini', onclick: () => copy(s.title + '\n' + stamp(s.startedAt) + '\n' + listText(shown)) }, 'Скопировать список'),
