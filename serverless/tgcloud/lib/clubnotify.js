@@ -9,6 +9,7 @@ const GONE = /заблокирован|удалён|не найден/;
 export function announceText(club, post) {
   const body = String(post.text || '');
   const lines = ['📢 ' + club.name, '', post.title];
+  if (post.eventDate) lines.push('🗓 ' + post.eventDate.split('-').reverse().join('.') + (post.eventTime ? ', ' + post.eventTime + ' МСК' : ''));
   if (body) lines.push(body.length > 900 ? body.slice(0, 900) + '…' : body);
   if (post.url) lines.push('', post.url);
   lines.push('', 'Отписаться: приложение → Клубы → ' + club.name + ' → «Отписаться».');

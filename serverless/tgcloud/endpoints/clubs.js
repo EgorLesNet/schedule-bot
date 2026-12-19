@@ -38,6 +38,16 @@ function fields(p, old = {}) {
   if (p.photo !== undefined) { f.photo = url(p.photo); if (f.photo && !f.photo.startsWith('https://')) fail('Фото по ссылке должно использовать HTTPS'); }
   return f;
 }
+function eventFields(p, old) {
+  const date = p.eventDate === undefined ? (old && old.eventDate) || '' : String(p.eventDate || '').trim();
+  const time = p.eventTime === undefined ? (old && old.eventTime) || '' : String(p.eventTime || '').trim();
+  if (!date) { if (time) fail('Укажите дату мероприятия или очистите время'); return { eventDate: '', eventTime: '' }; }
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) fail('Некорректная дата мероприятия');
+  const parsed = new Date(date + 'T12:00:00Z');
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) fail('Такой даты не существует');
+  if (time && !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)) fail('Некорректное время мероприятия');
+  return { eventDate: date, eventTime: time };
+}
 function cleanLeaders(v) {
   if (!Array.isArray(v) || v.length > 10 || v.some((x) => !Number.isSafeInteger(x) || x <= 0)) fail('Не больше 10 положительных числовых Telegram ID');
   return [...new Set(v)];
@@ -75,12 +85,12 @@ export default endpoint(async (p, u) => {
       if (a === 'feed_delete') posts = posts.filter((x) => x !== old);
       else {
         if (a === 'feed_add' && posts.length >= 100) fail('Не больше 100 анонсов. Удалите устаревшие.');
-        const title = text(p.title, 120), body = text(p.text, 4000), link = url(p.url);
+        const title = text(p.title, 120), body = text(p.text, 4000), link = url(p.url), event = eventFields(p, old);
         if (!title || (!body && !link)) fail('Добавьте заголовок и текст или ссылку');
         if (!(await allow(u.id, 'club-feed-write', 30, 3600000))) fail('Слишком часто, повторите позже');
         const by = u.username ? '@' + u.username : [u.first_name, u.last_name].filter(Boolean).join(' ') || 'Глава клуба';
-        if (old) Object.assign(old, { title, text: body, url: link, editedAt: Date.now(), editedBy: by });
-        else posts.unshift({ id: id(), title, text: body, url: link, at: Date.now(), by });
+        if (old) Object.assign(old, { title, text: body, url: link, ...event, editedAt: Date.now(), editedBy: by });
+        else posts.unshift({ id: id(), title, text: body, url: link, ...event, at: Date.now(), by });
       }
       await store.set(key, posts);
       if (a === 'feed_add') { try { notified = await notifyClub(refOf(s, c), announceText(c, posts[0])); } catch (e) { notified = { sent: 0, total: 0, error: String((e && e.message) || e).slice(0, 120) }; } }
