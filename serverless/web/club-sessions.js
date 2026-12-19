@@ -40,11 +40,19 @@
   }
 
   // ---------- Данные профиля участника: факультеты и курсы берём из стартовых данных приложения ----------
+  // Курс и факультет из настроек расписания (bootstrap: user.course и индекс user.faculty)
+  function settingsDefaults() {
+    const boot = typeof S !== 'undefined' ? S.boot : null, u = (boot && boot.user) || {};
+    const fac = boot && Array.isArray(boot.faculties) ? boot.faculties[u.faculty] : null;
+    return { course: /^[1-9]$/.test(String(u.course || '')) ? String(u.course) : '', faculty: fac ? fac.name : '' };
+  }
   const faculties = () => ((typeof S !== 'undefined' && S.boot && S.boot.faculties) || []).map((f) => f.name);
   const courseCount = () => Math.min(9, Math.max(1, (typeof S !== 'undefined' && S.boot && Number(S.boot.courses)) || 6));
 
   function profileForm(profile, submitText, onSubmit) {
-    const p = profile || {};
+    const d = settingsDefaults(), saved = profile || {};
+    const auto = !saved.faculty && !saved.course && (d.course || d.faculty);
+    const p = { fio: saved.fio || '', course: saved.course || d.course, faculty: saved.faculty || d.faculty };
     const fio = h('input', { type: 'text', maxlength: '100', value: p.fio || '', placeholder: 'Фамилия Имя Отчество', autocomplete: 'name' });
     const course = h('select', {}, Array.from({ length: courseCount() }, (_, i) => h('option', { value: String(i + 1), selected: String(i + 1) === String(p.course || '') }, (i + 1) + ' курс')));
     const names = faculties();
@@ -53,8 +61,11 @@
       ? h('select', {}, names.map((n) => h('option', { value: n, selected: n === p.faculty }, n)))
       : h('input', { type: 'text', maxlength: '80', value: p.faculty || '', placeholder: 'Факультет' });
     const btn = h('button', { onclick: safe(async () => { await onSubmit({ fio: fio.value, course: course.value, faculty: faculty.value }); }) }, submitText);
+    const differs = !auto && d.course && d.faculty && (String(p.course) !== d.course || p.faculty !== d.faculty);
+    const note = auto ? h('p', { class: 'muted' }, 'Курс и факультет подставлены из ваших настроек расписания.')
+      : differs ? h('button', { class: 'mini alt', onclick: () => { course.value = d.course; faculty.value = d.faculty; } }, 'Подставить из настроек: ' + d.course + ' курс, ' + d.faculty) : null;
     return h('div', { class: 'linkform' }, h('label', {}, h('span', { class: 'muted' }, 'ФИО'), fio), h('label', {}, h('span', { class: 'muted' }, 'Курс'), course),
-      h('label', {}, h('span', { class: 'muted' }, 'Факультет'), faculty),
+      h('label', {}, h('span', { class: 'muted' }, 'Факультет'), faculty), note,
       h('p', { class: 'muted' }, 'Данные запомнятся и подставятся при следующих отметках. Их видят руководители клуба и администратор приложения.'), btn);
   }
 
@@ -127,7 +138,9 @@
 
     function member(r) {
       const rows = r.mine.length ? r.mine.map((x) => h('p', {}, '✓ ' + x.title + ' · ' + stamp(x.at))) : [h('p', { class: 'muted' }, 'Отметок на занятиях клуба пока нет')];
-      box.replaceChildren(title(), h('p', { class: 'muted' }, 'Чтобы отметиться, отсканируйте QR-код на экране у руководителя камерой телефона.'),
+      const tip = r.hasProfile ? null : h('div', { class: 'linkform' }, h('p', {}, 'Укажите ФИО, курс и факультет в настройках — тогда отметка по QR будет ставиться сразу, без ввода данных.'),
+        h('button', { class: 'mini', onclick: () => { buzz.tap(); S.tab = 'set'; render(); } }, 'Открыть настройки'));
+      box.replaceChildren(title(), tip, h('p', { class: 'muted' }, 'Чтобы отметиться, отсканируйте QR-код на экране у руководителя камерой телефона.'),
         canScan() ? h('button', { onclick: () => { buzz.tap(); scanner(); } }, '📷 Сканировать QR') : null, h('h3', {}, 'Мои посещения'), ...rows);
     }
 
@@ -255,7 +268,7 @@
     return box;
   }
 
-  window.ClubSessions = { view, openScan, scanner };
+  window.ClubSessions = { view, openScan, scanner, profileForm, settingsDefaults };
   // Ссылка из QR открывает приложение с параметром занятия
   const sp = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
   if (sp && /^q[a-z0-9]{6,40}-[a-z0-9]{8,24}$/.test(sp)) setTimeout(() => openScan(sp), 0);

@@ -56,6 +56,11 @@ export default endpoint(async (p, u) => {
     return { short };
   }
 
+  if (a === 'profile_get') {
+    const stored = await store.get('clubprofile:' + u.id, null);
+    return { profile: stored && stored.fio ? { fio: stored.fio, course: stored.course, faculty: stored.faculty } : null };
+  }
+
   if (a === 'profile_set') {
     const profile = { ...cleanProfile(p), at: now };
     await store.set('clubprofile:' + u.id, profile);
@@ -121,7 +126,8 @@ export default endpoint(async (p, u) => {
     if (!manages) {
       const ids = new Set(list.map((x) => x.id));
       const mine = (await store.get('clubmine:' + u.id, [])).filter((x) => x.s === s.id && x.c === c.id && ids.has(x.sid)).slice(0, LIST_LIMIT);
-      return { canManage: false, mine };
+      const own = await store.get('clubprofile:' + u.id, null);
+      return { canManage: false, mine, hasProfile: !!(own && own.fio) };
     }
     const sessions = [];
     for (const x of list.slice(0, p.all ? MAX_SESSIONS : LIST_LIMIT)) sessions.push({ id: x.id, title: x.title, startedAt: x.startedAt, endedAt: x.endedAt || 0, by: x.by, live: live(x), count: x.endedAt ? x.count || 0 : await countAttendees(x.id) });
