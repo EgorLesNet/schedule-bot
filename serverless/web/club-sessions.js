@@ -170,10 +170,9 @@
       }) }, '▶ Начать занятие'));
       const rows = r.sessions.map((x) => h('div', { class: 'linkform', role: 'button', tabindex: '0', style: 'cursor:pointer', onclick: () => (x.live ? livePanel(x) : detail(x)) },
         h('b', {}, (x.live ? '🟢 ' : '') + x.title), h('p', { class: 'muted' }, stamp(x.startedAt) + ' · отмечено: ' + x.count + (x.by ? ' · ' + x.by : ''))));
-      const setup = r.qrApp === undefined ? null : qrSetup(r.qrApp);
       const all = r.sessions.length ? exportButton('⬇ Все занятия клуба (XLSX)', exportAll) : null;
       fill(box, title(), live ? h('p', { class: 'muted' }, 'Идёт занятие «' + live.title + '». Откройте его, чтобы показать QR.') : null, live ? null : start,
-        ...(rows.length ? rows : [h('p', { class: 'muted' }, 'Занятий пока нет')]), r.total > r.sessions.length ? h('p', { class: 'muted' }, 'Показаны последние ' + r.sessions.length + ' из ' + r.total) : null, all, setup);
+        ...(rows.length ? rows : [h('p', { class: 'muted' }, 'Занятий пока нет')]), r.total > r.sessions.length ? h('p', { class: 'muted' }, 'Показаны последние ' + r.sessions.length + ' из ' + r.total) : null, all);
       if (live) livePanel(live);
     }
 
@@ -191,12 +190,6 @@
         }
       }
       return { bytes: XLSX.build(XLSX.clubRows(sessions, [...people.values()]), { widths: [...XLSX.widths.clubBase, ...sessions.map(() => 16), 14] }), name: XLSX.fileName([club.name || 'Клуб', 'все занятия', XLSX.msk(Date.now()).date]) };
-    }
-
-    function qrSetup(value) {
-      const short = h('input', { type: 'text', maxlength: '32', value: value || '', placeholder: 'короткое имя Mini App (необязательно)' });
-      const note = h('p', { class: 'muted' }, 'Ссылка в QR: t.me/бот?startapp=… Если в BotFather настроено главное Mini App, оставьте поле пустым. Иначе укажите короткое имя приложения из BotFather (ссылка t.me/бот/имя).');
-      return h('div', { class: 'linkform' }, h('b', {}, 'Ссылка для QR (администратор)'), note, short, h('button', { class: 'mini', onclick: safe(async () => { const res = await API({ ...base, action: 'qr_app', short: short.value }); short.value = res.short; note.textContent = '✓ Сохранено'; }) }, 'Сохранить'));
     }
 
     function attendeeRows(items, s, after) {
