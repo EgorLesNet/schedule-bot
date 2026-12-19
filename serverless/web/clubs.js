@@ -105,7 +105,8 @@
       const link = h('input', { type: 'text', inputmode: 'url', value: old.url || '', placeholder: 'Ссылка на регистрацию (необязательно)' });
       return h('div', { class: 'linkform' }, title, text, link, h('button', { onclick: safe(async () => {
         const r = await call('clubs', { ...base, action: old.id ? 'feed_edit' : 'feed_add', id: old.id, title: title.value, text: text.value, url: link.value });
-        notice = r.notified && r.notified.total ? 'Рассылка подписчикам: доставлено ' + r.notified.sent + ' из ' + r.notified.total : '';
+        const nt = r.notified;
+        notice = !nt ? '' : nt.error ? 'Рассылка не удалась: ' + nt.error : nt.total ? 'Рассылка подписчикам: доставлено ' + nt.sent + ' из ' + nt.total : 'Подписчиков пока нет, рассылать некому';
         await load();
       }) }, old.id ? 'Сохранить анонс' : 'Опубликовать анонс'));
     }

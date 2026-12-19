@@ -2,7 +2,7 @@ import { send } from './bot.js';
 import { Batch, record } from './dlv.js';
 import { listSubscribers, unsubscribe } from './clubsubs.js';
 
-// Рассылка нового анонса подписчикам клуба: пачками по 3, не дольше 20 секунд; итог попадает в журнал рассылок.
+// Рассылка нового анонса всем подписчикам клуба (включая автора, если он подписан): пачками по 3, не дольше 20 секунд; итог попадает в журнал рассылок.
 // Тех, кто заблокировал бота или удалил аккаунт, автоматически отписываем.
 const GONE = /заблокирован|удалён|не найден/;
 
@@ -15,9 +15,9 @@ export function announceText(club, post) {
   return lines.join('\n');
 }
 
-export async function notifyClub(ref, text, exceptId) {
+export async function notifyClub(ref, text) {
   const t0 = Date.now();
-  const targets = (await listSubscribers(ref)).filter((id) => id !== exceptId);
+  const targets = await listSubscribers(ref);
   const b = new Batch('Анонс клуба', {}, text);
   let i = 0;
   for (; i < targets.length; i += 3) {

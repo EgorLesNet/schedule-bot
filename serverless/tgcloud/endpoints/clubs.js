@@ -83,7 +83,7 @@ export default endpoint(async (p, u) => {
         else posts.unshift({ id: id(), title, text: body, url: link, at: Date.now(), by });
       }
       await store.set(key, posts);
-      if (a === 'feed_add') { try { notified = await notifyClub(refOf(s, c), announceText(c, posts[0]), u.id); } catch (e) {} }
+      if (a === 'feed_add') { try { notified = await notifyClub(refOf(s, c), announceText(c, posts[0])); } catch (e) { notified = { sent: 0, total: 0, error: String((e && e.message) || e).slice(0, 120) }; } }
     }
     let offset = 0;
     if (a === 'feed' && p.before) { const i = posts.findIndex((x) => x.id === p.before); if (i < 0) fail('Лента обновилась. Откройте клуб заново.'); offset = i + 1; }
