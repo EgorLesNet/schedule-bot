@@ -40,7 +40,9 @@ export async function unsubscribe(uid, ref) {
 
 export async function listSubscribers(ref) {
   const out = new Set();
-  for (let n = 0; n < SHARDS; n++) for (const id of await store.get(shardKey(ref, n), [])) out.add(id);
+  const keys = Array.from({ length: SHARDS }, (_, n) => shardKey(ref, n));
+  const val = await store.getMany(keys);
+  for (const k of keys) for (const id of val(k) || []) out.add(id);
   return [...out];
 }
 

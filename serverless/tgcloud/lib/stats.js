@@ -5,14 +5,13 @@ const DAY = 86400000;
 
 // Статистика пользователей: активность и разбивка по факультетам и курсам (факультет и курс — по сохранённому потоку)
 export async function collectStats() {
-  const ids = await store.get('users', []);
+  const users = await store.allUsers();
   const entries = await allEntries();
   const byKey = new Map(entries.map((e) => [e.course + '|' + e.key, e]));
   const now = Date.now();
   const tree = {};
-  const r = { total: ids.length, d1: 0, d7: 0, d30: 0, fresh: 0, unknown: 0, none: 0, lost: 0, reminders: 0, faculties: [] };
-  for (const id of ids) {
-    const u = await store.getUser(id);
+  const r = { total: users.length, d1: 0, d7: 0, d30: 0, fresh: 0, unknown: 0, none: 0, lost: 0, reminders: 0, faculties: [] };
+  for (const { user: u } of users) {
     if (u.reminders) r.reminders++;
     const age = u.seen ? now - u.seen : Infinity;
     if (!u.seen) r.unknown++;

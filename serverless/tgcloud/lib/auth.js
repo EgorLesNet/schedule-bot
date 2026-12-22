@@ -11,8 +11,9 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export async function secure(user) {
   const name = String(user.username || '').toLowerCase();
   if (!name) return user;
-  const privileged = name === ADMIN_USERNAME || (await store.get('assistants', [])).includes(name);
-  const bind = await store.get('idbind', {});
+  const val = await store.getMany(['assistants', 'idbind']);
+  const privileged = name === ADMIN_USERNAME || val('assistants', []).includes(name);
+  const bind = val('idbind', {});
   if (!privileged) {
     if (has(bind, name)) {
       delete bind[name];

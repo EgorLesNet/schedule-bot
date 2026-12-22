@@ -33,5 +33,6 @@ export async function announceFileChanges(course, stream, oldText, newText) {
   } else {
     text += ': изменено пар — ' + total + '. Откройте «Эта неделя» или приложение.';
   }
-  return notifyStream(course, stream, text);
+  // Обычно это происходит внутри чужого запроса (кто-то открыл расписание), поэтому сразу отправляем недолго, остальное — из очереди
+  return notifyStream(course, stream, text, undefined, 'alerts', 500);
 }

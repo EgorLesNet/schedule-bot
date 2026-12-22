@@ -2,5 +2,8 @@
   "static": {
     "source": "web"
   },
+  "schedules": {
+    "tick": { "task": "tick", "cron": "* * * * *" }
+  },
   "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json"
 }

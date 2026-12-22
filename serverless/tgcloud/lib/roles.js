@@ -14,8 +14,12 @@ export async function scopesOf(uname) {
 // Может ли пользователь править расписание, ДЗ и ссылки на потоке, выбранном у него в профиле
 export async function canEdit(uname, user) {
   if (store.isAdmin(uname)) return true;
-  if (!(await store.isAssistant(uname))) return false;
-  const scopes = await scopesOf(uname);
+  if (!uname) return false;
+  const k = String(uname).toLowerCase();
+  const val = await store.getMany(['assistants', 'roles']);
+  if (!val('assistants', []).includes(k)) return false;
+  const roles = val('roles', {});
+  const scopes = has(roles, k) && Array.isArray(roles[k]) ? roles[k] : [];
   if (!scopes.length) return true;
   if (!user || !user.course || !user.stream) return false;
   const e = (await allEntries()).find((x) => x.course === user.course && x.key === user.stream);

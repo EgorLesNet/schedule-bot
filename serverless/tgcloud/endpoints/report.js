@@ -2,6 +2,7 @@ import { EndpointError } from 'sdk';
 import * as store from '../lib/store.js';
 import { canEdit } from '../lib/roles.js';
 import { send } from '../lib/bot.js';
+import { notifyAssistants } from '../lib/notify.js';
 import { endpoint } from '../lib/auth.js';
 import { NL } from '../lib/config.js';
 
@@ -10,18 +11,6 @@ const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 const TIME = /^[0-9]{2}:[0-9]{2}$/;
 const rkey = (c, s) => 'reports:' + c + '_' + s;
 const dm = (d) => d.slice(8) + '.' + d.slice(5, 7);
-
-async function notifyAssistants(course, stream, text, exceptId) {
-  for (const id of await store.get('users', [])) {
-    if (id === exceptId) continue;
-    try {
-      const u = await store.getUser(id);
-      if (u.course !== course || u.stream !== stream || !u.username) continue;
-      if (!(await canEdit(u.username, u))) continue;
-      await send(id, text);
-    } catch (e) {}
-  }
-}
 
 export default endpoint(async (input, u) => {
   const user = await store.getUser(u.id);

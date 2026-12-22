@@ -53,8 +53,10 @@ function clean(o, max, known) {
 async function adStats() {
   const out = {};
   const t = today();
+  const keys = Array.from({ length: 30 }, (_, i) => 'adstat:' + addDays(t, -i));
+  const val = await store.getMany(keys);
   for (let i = 0; i < 30; i++) {
-    const day = await store.get('adstat:' + addDays(t, -i), null);
+    const day = val(keys[i]);
     if (!day) continue;
     for (const [id, s] of Object.entries(day)) {
       const o = out[id] || (out[id] = { v7: 0, c7: 0, v30: 0, c30: 0 });

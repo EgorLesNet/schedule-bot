@@ -4,7 +4,7 @@ import { loadEvents, toOriginal } from '../lib/schedule.js';
 import { LANG_NAME, langDates } from '../lib/lang.js';
 import { applyHw, applyFiles } from '../lib/hwsync.js';
 import { getInbox, takeFromInbox, plain } from '../lib/files.js';
-import { notifyStream } from '../lib/notify.js';
+import { notifyStreams, notifyAssistants } from '../lib/notify.js';
 import { send } from '../lib/bot.js';
 import { endpoint } from '../lib/auth.js';
 import { canEdit } from '../lib/roles.js';
@@ -22,18 +22,6 @@ const HW_MAX = 20000;
 const RISKY = /[.](apk|xapk|exe|msi|bat|cmd|com|scr|dll|jar|js|jse|vbs|vbe|ps1|sh|lnk|iso|dmg|pkg|app|hta|reg|appx|msix)$/i;
 
 // Уведомляем только тех ассистентов и админа, которые могут править этот поток (с учётом ролей)
-async function notifyAssistants(course, stream, text, exceptId) {
-  for (const id of await store.get('users', [])) {
-    if (id === exceptId) continue;
-    try {
-      const u = await store.getUser(id);
-      if (u.course !== course || u.stream !== stream || !u.username) continue;
-      if (!(await canEdit(u.username, u))) continue;
-      await send(id, text);
-    } catch (e) {}
-  }
-}
-
 export default endpoint(async (input, u) => {
   const user = await store.getUser(u.id);
   if (!user.course) throw new EndpointError('no course');
@@ -84,9 +72,7 @@ export default endpoint(async (input, u) => {
         // Мгновенное уведомление потоку о новом или изменённом ДЗ (кроме ассистента и автора предложения)
         if (p.date >= today() && prev !== t) {
           const msg = (prev === undefined ? '📝 Новое ДЗ' : '✏️ ДЗ изменено') + ': ' + p.subject + ', ' + fmt(p.date) + NL + t.slice(0, 300) + (p.files && p.files.length ? NL + '📎 Файлов: ' + p.files.length : '') + NL + 'Подробности — во вкладке «ДЗ».';
-          for (const s of [stream, ...touched]) {
-            try { await notifyStream(course, s, msg, [u.id, p.uid], 'hwAlerts'); } catch (e) {}
-          }
+          try { await notifyStreams(course, [stream, ...touched], msg, [u.id, p.uid], 'hwAlerts'); } catch (e) {}
         }
       } else {
         try { await send(p.uid, '❌ Ваше предложение по ' + p.subject + ' (' + fmt(p.date) + ') отклонено'); } catch (e) {}

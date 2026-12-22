@@ -1,7 +1,7 @@
 name: HW reminders
 
-# Рассылка напоминаний о ДЗ и расписания на завтра. У Telegram Serverless нет планировщика,
-# поэтому этот workflow раз в 5 минут выполняет endpoints/tick на платформе (npx tgcloud run).
+# Рассылка напоминаний о ДЗ и расписания на завтра. Основной запуск — расписание платформы (serverless/tgcloud.jsonc, schedules → tick),
+# этот workflow — запасной: выполняет endpoints/tick на платформе (npx tgcloud run). GitHub запускает его заметно реже, чем раз в 5 минут.
 # Нужен секрет TGCLOUD_TOKEN в окружении (Settings → Environments → TGCLOUD_TOKEN; токен: BotFather → бот → Serverless → CLI Access → Access token).
 # Необязательные секреты для уведомления админа о сбое: BOT_TOKEN (токен бота из BotFather) и ADMIN_CHAT_ID (ваш id, команда /myid у бота).
 # Расписание GitHub Actions работает только из ветки по умолчанию (сейчас это tgcloud).
@@ -38,7 +38,7 @@ jobs:
         run: |
           if [ -z "$TGCLOUD_TOKEN" ]; then echo "::error::Secret TGCLOUD_TOKEN is not set"; exit 1; fi
           mkdir -p .tgcloud
-          # За один вызов отправляется не более 15 сообщений и не чаще раза в минуту, поэтому повторяем до 3 раз, пока есть что отправлять
+          # Один вызов ограничен по времени (около 2 секунд отправки) и срабатывает не чаще раза в 45 секунд, поэтому повторяем до 3 раз, пока есть что отправлять
           for i in 1 2 3; do
             OUT=$(npx -y -p @tgcloud/cli tgcloud run endpoints/tick '{}' --ctx '{ initData: { user: { id: 1 } } }' 2>&1) || { echo "$OUT"; exit 1; }
             echo "$OUT"

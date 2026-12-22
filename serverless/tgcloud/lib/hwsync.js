@@ -1,15 +1,8 @@
 import * as store from './store.js';
-import { listSchedules, loadEvents } from './schedule.js';
+import { loadCourse } from './schedule.js';
 import { loadFiles, saveFiles, mergeFiles } from './files.js';
 
 const norm = (s) => String(s).trim().toLowerCase();
-
-async function loadAll(course) {
-  const streams = (await listSchedules())[course] || [];
-  const evs = {};
-  for (const s of streams) evs[s.key] = await loadEvents(course, s.key);
-  return { streams, evs };
-}
 
 function counterparts(ctx, stream, original, date) {
   const mine = (ctx.evs[stream] || []).filter((e) => e.date === date && norm(e.original) === norm(original));
@@ -34,7 +27,7 @@ export async function applyHw(course, stream, original, date, text) {
   await store.saveHw(course, stream, own);
   const touched = [];
   try {
-    const ctx = await loadAll(course);
+    const ctx = await loadCourse(course, stream);
     for (const c of counterparts(ctx, stream, original, date)) {
       const hw = await store.loadHw(course, c.stream);
       const k2 = c.original + '|' + date;
@@ -51,7 +44,7 @@ export async function applyHw(course, stream, original, date, text) {
 export async function applyFiles(course, stream, original, date, mode, files) {
   const targets = [{ stream, key: original + '|' + date }];
   try {
-    const ctx = await loadAll(course);
+    const ctx = await loadCourse(course, stream);
     for (const c of counterparts(ctx, stream, original, date)) targets.push({ stream: c.stream, key: c.original + '|' + date });
   } catch (e) {}
   for (const t of targets) {
@@ -67,9 +60,10 @@ export async function applyFiles(course, stream, original, date, mode, files) {
 }
 
 export async function syncExisting(course) {
-  const ctx = await loadAll(course);
+  const ctx = await loadCourse(course);
   const hws = {};
-  for (const s of ctx.streams) hws[s.key] = await store.loadHw(course, s.key);
+  const val = await store.getMany(ctx.streams.map((s) => store.hwKey(course, s.key)));
+  for (const s of ctx.streams) hws[s.key] = val(store.hwKey(course, s.key), {});
   let copied = 0;
   let conflicts = 0;
   const dirty = new Set();

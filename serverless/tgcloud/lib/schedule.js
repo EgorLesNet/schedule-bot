@@ -10,8 +10,9 @@ import { announceFileChanges } from './changes.js';
 const LUNCH = /обед|перерыв/i;
 const ONLINE = ['онлайн', 'online', 'zoom', 'teams', 'вебинар', 'webinar', 'дистанционно', 'удаленно', 'remote', 'ссылка', 'конференция', 'conference', 'meet', 'meeting'];
 
-export async function listSchedules(force = false) {
-  const c = await store.get('cache:schedules4');
+// known — уже прочитанное значение cache:schedules4 (чтобы не читать его ещё раз)
+export async function listSchedules(force = false, known) {
+  const c = known !== undefined ? known : await store.get('cache:schedules4');
   if (c && !force && Date.now() - c.at < TTL) return c.data;
   try {
     const tree = JSON.parse(await getText(API_TREE)).tree || [];
@@ -95,28 +96,62 @@ function dedupe(events) {
   return out;
 }
 
-export async function loadEvents(course, stream, force = false) {
-  const info = ((await listSchedules())[course] || []).find((s) => s.key === stream);
-  if (!info) return [];
-  const ck = 'cache:ics:' + info.file;
-  const c = await store.get(ck);
+const COMMON = ['cache:schedules4', 'renames', 'edits'];
+const icsKey = (file) => 'cache:ics:' + file;
+
+// Текст .ics: из кэша (c), а если он устарел — с GitHub. Об изменениях файла сообщаем потоку. null — файла нет ни там, ни там.
+async function icsText(info, c, force) {
+  if (c && !force && Date.now() - c.at < TTL) return c.text;
   let text;
-  if (c && !force && Date.now() - c.at < TTL) text = c.text;
-  else {
-    try {
-      text = await getText(BASE + '/' + info.file.split('/').map(encodeURIComponent).join('/'));
-      await store.set(ck, { at: Date.now(), text });
-      if (c && c.text && c.text !== text) {
-        try { await announceFileChanges(course, stream, c.text, text); } catch (e) {}
-      }
-    } catch (e) {
-      if (c) text = c.text; else return [];
-    }
+  try {
+    text = await getText(BASE + '/' + info.file.split('/').map(encodeURIComponent).join('/'));
+    await store.set(icsKey(info.file), { at: Date.now(), text });
+  } catch (e) {
+    return c ? c.text : null;
   }
-  const ren = await getRenames(course, stream);
-  const events = parseIcs(text).map((e) => Object.assign({}, e, { summary: ren[e.summary] || e.summary }));
-  const edits = (await store.get('edits', {}))[course + '_' + stream];
-  return dedupe(applyEdits(events, edits));
+  if (c && c.text && c.text !== text) {
+    try { await announceFileChanges(info.course, info.key, c.text, text); } catch (e) {}
+  }
+  return text;
+}
+
+function build(text, renames, edits) {
+  const base = text === null ? [] : parseIcs(text);
+  const events = text === null ? [] : dedupe(applyEdits(base.map((e) => Object.assign({}, e, { summary: renames[e.summary] || e.summary })), edits));
+  return { events, base, renames, edits: edits || {} };
+}
+
+// Расписание потока за два запроса к базе. events — с правками и переименованиями, base — исходные пары из файла.
+export async function loadSchedule(course, stream, force = false) {
+  const val = await store.getMany(COMMON);
+  const sk = course + '_' + stream;
+  const renames = val('renames', {})[sk] || {};
+  const edits = val('edits', {})[sk];
+  const info = ((await listSchedules(false, val('cache:schedules4')))[course] || []).find((s) => s.key === stream);
+  if (!info) return { events: [], base: [], renames, edits: edits || {} };
+  return build(await icsText(Object.assign({}, info, { course }), await store.get(icsKey(info.file)), force), renames, edits);
+}
+
+export async function loadEvents(course, stream, force = false) {
+  return (await loadSchedule(course, stream, force)).events;
+}
+
+// Все потоки курса (или только факультета, к которому относится stream): { streams, evs: { ключ потока: пары } }
+export async function loadCourse(course, stream) {
+  const val = await store.getMany(COMMON);
+  const all = (await listSchedules(false, val('cache:schedules4')))[course] || [];
+  const me = stream && all.find((x) => x.key === stream);
+  const streams = me ? all.filter((x) => x.faculty === me.faculty) : all;
+  const ics = await store.getMany(streams.map((s) => icsKey(s.file)), 10);
+  const renames = val('renames', {});
+  const edits = val('edits', {});
+  const evs = {};
+  const load = async (s) => {
+    const sk = course + '_' + s.key;
+    evs[s.key] = build(await icsText(Object.assign({}, s, { course }), ics(icsKey(s.file)), false), renames[sk] || {}, edits[sk]).events;
+  };
+  for (let i = 0; i < streams.length; i += 6) await Promise.all(streams.slice(i, i + 6).map(load));
+  return { streams, evs };
 }
 
 function after(desc, labels) {

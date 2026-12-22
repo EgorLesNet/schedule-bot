@@ -7,6 +7,7 @@ import { send } from './bot.js';
 const KEY = 'dlvlog';
 const MAX = 50;
 const KEEP_MS = 14 * 86400000;
+const RETRY_MS = 1800;
 const SKIPPED = 'Не успели отправить (лимит времени)';
 
 // Причина ошибки по ответу Telegram и признак «имеет смысл повторить»
@@ -31,6 +32,7 @@ export class Batch {
     this.reasons = {};
     this.transient = {};
     this.retry = [];
+    this.dead = [];
   }
   hit() { this.expected++; this.ok++; }
   miss(id, err) {
@@ -38,7 +40,7 @@ export class Batch {
     const c = classify(err);
     const bucket = c.retry ? this.transient : this.reasons;
     bucket[c.reason] = (bucket[c.reason] || 0) + 1;
-    if (c.retry) this.retry.push(id);
+    if (c.retry) this.retry.push(id); else this.dead.push([id, c.reason]);
     return c;
   }
   skip(ids) {
@@ -61,24 +63,57 @@ export async function record(b) {
   await store.set(KEY, list.slice(-MAX));
 }
 
+// Рассылка через очередь (lib/outbox.js): запись создаётся сразу, результаты добавляются по мере отправки.
+// queued — сколько получателей ещё ждут своей очереди.
+export async function openEntry(id, kind, scope, expected, text) {
+  const now = Date.now();
+  await store.update(KEY, [], (list) => list.filter((x) => now - x.t < KEEP_MS).concat([{
+    id, t: now, kind, course: (scope && scope.course) || '', stream: (scope && scope.stream) || '',
+    expected, ok: 0, reasons: {}, transient: {}, retry: [], text: String(text || '').slice(0, 4096), retried: 0, queued: expected,
+  }]).slice(-MAX));
+}
+
+export async function addToEntry(id, b) {
+  if (!b.expected) return;
+  await store.update(KEY, [], (list) => {
+    const x = list.find((e) => e.id === id);
+    if (!x) return undefined;
+    x.ok += b.ok;
+    x.queued = Math.max(0, (x.queued || 0) - b.expected);
+    for (const [k, n] of Object.entries(b.reasons)) x.reasons[k] = (x.reasons[k] || 0) + n;
+    for (const [k, n] of Object.entries(b.transient)) x.transient[k] = (x.transient[k] || 0) + n;
+    x.retry = x.retry.concat(b.retry);
+    if (!x.queued && !x.retry.length) x.text = '';
+    return list;
+  });
+}
+
 // Повторная отправка тем, у кого была временная ошибка (только для рассылок с общим текстом)
 export async function retryEntry(id) {
-  const all = await listLog();
-  const x = all.find((e) => e.id === id);
+  const x = (await listLog()).find((e) => e.id === id);
   if (!x) throw new Error('Рассылка не найдена');
   if (!x.text || !x.retry.length) throw new Error('Повторять нечего');
   const b = new Batch(x.kind, {}, x.text);
-  for (let i = 0; i < x.retry.length; i += 3) {
-    const part = x.retry.slice(i, i + 3);
+  const until = Date.now() + RETRY_MS;
+  let i = 0;
+  for (; i < x.retry.length && Date.now() < until; i += 4) {
+    const part = x.retry.slice(i, i + 4);
     const res = await Promise.allSettled(part.map((u) => send(u, x.text)));
     res.forEach((r, k) => { if (r.status === 'fulfilled') b.hit(); else b.miss(part[k], r.reason); });
   }
-  x.ok += b.ok;
-  x.retry = b.retry;
-  x.transient = b.transient;
-  for (const [k, n] of Object.entries(b.reasons)) x.reasons[k] = (x.reasons[k] || 0) + n;
-  x.retried += 1;
-  if (!x.retry.length) x.text = '';
-  await store.set(KEY, all);
-  return { ok: b.ok, left: x.retry.length };
+  // Кого не успели за один вызов, остаются в списке: команду можно повторить
+  b.skip(x.retry.slice(i));
+  const tried = new Set(x.retry);
+  await store.update(KEY, [], (list) => {
+    const e = list.find((y) => y.id === id);
+    if (!e) return undefined;
+    e.ok += b.ok;
+    e.retry = e.retry.filter((u) => !tried.has(u)).concat(b.retry);
+    e.transient = b.transient;
+    for (const [k, n] of Object.entries(b.reasons)) e.reasons[k] = (e.reasons[k] || 0) + n;
+    e.retried += 1;
+    if (!e.retry.length && !e.queued) e.text = '';
+    return list;
+  });
+  return { ok: b.ok, left: b.retry.length };
 }

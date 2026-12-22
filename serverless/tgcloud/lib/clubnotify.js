@@ -1,10 +1,8 @@
-import { send } from './bot.js';
-import { Batch, record } from './dlv.js';
-import { listSubscribers, unsubscribe } from './clubsubs.js';
+import { broadcast } from './outbox.js';
+import { listSubscribers } from './clubsubs.js';
 
-// Рассылка нового анонса всем подписчикам клуба (включая автора, если он подписан): пачками по 3, не дольше 20 секунд; итог попадает в журнал рассылок.
-// Тех, кто заблокировал бота или удалил аккаунт, автоматически отписываем.
-const GONE = /заблокирован|удалён|не найден/;
+// Рассылка нового анонса всем подписчикам клуба (включая автора, если он подписан), через очередь (lib/outbox.js); итог попадает в журнал рассылок.
+// Тех, кто заблокировал бота или удалил аккаунт, автоматически отписываем (там же).
 
 export function announceText(club, post) {
   const body = String(post.text || '');
@@ -17,21 +15,6 @@ export function announceText(club, post) {
 }
 
 export async function notifyClub(ref, text) {
-  const t0 = Date.now();
-  const targets = await listSubscribers(ref);
-  const b = new Batch('Анонс клуба', {}, text);
-  let i = 0;
-  for (; i < targets.length; i += 3) {
-    if (Date.now() - t0 > 20000) break;
-    const part = targets.slice(i, i + 3);
-    const res = await Promise.allSettled(part.map((id) => send(id, text)));
-    for (let k = 0; k < res.length; k++) {
-      if (res[k].status === 'fulfilled') { b.hit(); continue; }
-      const c = b.miss(part[k], res[k].reason);
-      if (!c.retry && GONE.test(c.reason)) { try { await unsubscribe(part[k], ref); } catch (e) {} }
-    }
-  }
-  if (i < targets.length) b.skip(targets.slice(i));
-  try { await record(b); } catch (e) {}
-  return { sent: b.ok, total: targets.length };
+  const r = await broadcast({ kind: 'Анонс клуба', parts: [{ ids: await listSubscribers(ref), text }], ref });
+  return { sent: r.sent, total: r.total };
 }

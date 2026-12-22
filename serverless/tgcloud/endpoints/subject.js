@@ -34,11 +34,7 @@ export default endpoint(async (input, u) => {
   }
 
   const day = today();
-  const events = await loadEvents(course, stream);
-  const hw = await store.loadHw(course, stream);
-  const fl = await loadFiles(course, stream);
-  const links = await store.loadLinks(course, stream);
-  const notes = await store.get(nkey, {});
+  const [events, hw, fl, links, notes] = await Promise.all([loadEvents(course, stream), store.loadHw(course, stream), loadFiles(course, stream), store.loadLinks(course, stream), store.get(nkey, {})]);
 
   const lessons = events
     .filter((e) => e.summary === subject && e.date >= day)

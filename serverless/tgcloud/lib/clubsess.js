@@ -37,7 +37,9 @@ export async function removeAttendee(sid, uid) {
 
 async function indexList(sid) {
   const out = [];
-  for (let n = 0; n < SHARDS; n++) out.push(...(await store.get(shardKey(sid, n), [])));
+  const keys = Array.from({ length: SHARDS }, (_, n) => shardKey(sid, n));
+  const val = await store.getMany(keys);
+  for (const k of keys) out.push(...(val(k) || []));
   return out;
 }
 

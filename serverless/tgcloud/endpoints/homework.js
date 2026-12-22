@@ -3,7 +3,7 @@ import { getRenames, toOriginal } from '../lib/schedule.js';
 import { applyHw, applyFiles } from '../lib/hwsync.js';
 import { takeFromInbox, loadFiles, plain } from '../lib/files.js';
 import { loadHist, pushVersion, moveHist } from '../lib/hwhist.js';
-import { notifyStream } from '../lib/notify.js';
+import { notifyStreams } from '../lib/notify.js';
 import { endpoint } from '../lib/auth.js';
 import { canEdit } from '../lib/roles.js';
 import { today } from '../lib/time.js';
@@ -19,9 +19,7 @@ const fm = (f) => ({ uid: f.uid, name: f.name, kind: f.kind, size: f.size });
 
 // Мгновенное уведомление потоку (и потокам-двойникам), кроме автора
 async function announce(course, stream, touched, u, text) {
-  for (const s of [stream, ...touched]) {
-    try { await notifyStream(course, s, text, u.id, 'hwAlerts'); } catch (e) {}
-  }
+  try { await notifyStreams(course, [stream, ...touched], text, u.id, 'hwAlerts'); } catch (e) {}
 }
 
 export default endpoint(async (input, u) => {

@@ -8,7 +8,8 @@ import { syncExisting } from '../lib/hwsync.js';
 import { inviteView } from '../lib/invite.js';
 import { attachmentOf, addInbox } from '../lib/files.js';
 import { createBackup, listBackups, restoreBackup, backupId } from '../lib/backup.js';
-import { Batch, record, retryEntry } from '../lib/dlv.js';
+import { retryEntry } from '../lib/dlv.js';
+import { broadcast } from '../lib/outbox.js';
 import { viewLog } from '../lib/dlvview.js';
 import { APP_URL, NL } from '../lib/config.js';
 
@@ -113,21 +114,18 @@ export default async function (message) {
     }
     case '/refresh': {
       if (!store.isAdmin(uname)) return deny();
-      // Список файлов перечитываем сразу, затем каждый файл (с рассылкой уведомлений об изменениях); не дольше 20 секунд за раз
+      // Список файлов перечитываем сразу, затем сами файлы по 4 одновременно (с рассылкой уведомлений об изменениях); что не успели — при повторе команды
+      const until = Date.now() + 1500;
       const before = (await allEntries()).length;
       const list = await allEntries(true);
-      const t0 = Date.now();
-      let done = 0;
-      for (const e of list) {
-        if (Date.now() - t0 > 20000) break;
-        try {
-          const c = await store.get('cache:ics:' + e.file);
-          if (c && Date.now() - c.at < 120000) { done++; continue; }
-          await loadEvents(e.course, e.key, true);
-          done++;
-        } catch (err) {}
+      const cached = await store.getMany(list.map((e) => 'cache:ics:' + e.file), 10);
+      const old = list.filter((e) => { const c = cached('cache:ics:' + e.file); return !c || Date.now() - c.at >= 120000; });
+      let done = list.length - old.length;
+      for (let i = 0; i < old.length && Date.now() < until; i += 4) {
+        const res = await Promise.allSettled(old.slice(i, i + 4).map((e) => loadEvents(e.course, e.key, true)));
+        done += res.filter((r) => r.status === 'fulfilled').length;
       }
-      return send(chat, '🔄 Расписание обновлено' + NL + 'Файлов в списке: ' + list.length + ' (было в кэше: ' + before + ')' + NL + 'Перечитано: ' + done + ' из ' + list.length + (done < list.length ? NL + 'Не все успели, повторите /refresh через минуту.' : ''));
+      return send(chat, '🔄 Расписание обновлено' + NL + 'Файлов в списке: ' + list.length + ' (было в кэше: ' + before + ')' + NL + 'Перечитано: ' + done + ' из ' + list.length + (done < list.length ? NL + 'Не все успели, повторите /refresh.' : ''));
     }
     case '/synchw': {
       if (!store.isAdmin(uname)) return deny();
@@ -161,24 +159,19 @@ export default async function (message) {
       if (!store.isAdmin(uname)) return deny();
       if (!arg) return send(chat, 'Формат: /announce текст');
       const body = '📢 Объявление от администратора:' + NL + NL + arg;
-      const b = new Batch('Объявление админа', {}, body);
-      for (const id of await store.get('users', [])) {
-        try { await send(id, body); b.hit(); } catch (e) { b.miss(id, e); }
-      }
-      try { await record(b); } catch (e) {}
-      return send(chat, '✅ Отправлено: ' + b.ok + ', не доставлено: ' + (b.expected - b.ok) + (b.retry.length ? NL + 'Временные ошибки можно повторить: /deliveries' : ''));
+      const r = await broadcast({ kind: 'Объявление админа', parts: [{ ids: await store.get('users', []), text: body }] });
+      return send(chat, '✅ Отправлено: ' + r.sent + ', не доставлено: ' + r.failed + (r.queued ? NL + '⏳ В очереди: ' + r.queued + ', уйдут автоматически. Итог: /deliveries' : r.failed ? NL + 'Причины и повтор: /deliveries' : ''));
     }
     case '/stats': {
       if (!store.isAdmin(uname)) return deny();
-      const ids = await store.get('users', []);
+      const users = await store.allUsers();
       const entries = await allEntries();
       const byKey = new Map(entries.map((e) => [e.course + '|' + e.key, e]));
       const now = Date.now();
       const tree = {};
       const total = {};
       let none = 0, lost = 0, rem = 0, d1 = 0, d7 = 0, d30 = 0, fresh = 0, unknown = 0;
-      for (const id of ids) {
-        const u = await store.getUser(id);
+      for (const { user: u } of users) {
         if (u.reminders) rem++;
         const age = u.seen ? now - u.seen : Infinity;
         if (!u.seen) unknown++;
@@ -195,7 +188,7 @@ export default async function (message) {
         f.courses[u.course] = (f.courses[u.course] || 0) + 1;
         total[u.course] = (total[u.course] || 0) + 1;
       }
-      const lines = ['📊 Пользователей: ' + ids.length, '📈 Заходили: за 24 ч — ' + d1 + ', за 7 дн. — ' + d7 + ', за 30 дн. — ' + d30];
+      const lines = ['📊 Пользователей: ' + users.length, '📈 Заходили: за 24 ч — ' + d1 + ', за 7 дн. — ' + d7 + ', за 30 дн. — ' + d30];
       if (fresh) lines.push('🆕 Новых за 7 дней: ' + fresh);
       if (unknown) lines.push('Нет данных об активности: ' + unknown + ' (появятся после следующего захода)');
       lines.push('');
@@ -213,7 +206,10 @@ export default async function (message) {
     }
     case '/remind_now':
       if (!store.isAdmin(uname)) return deny();
-      return send(chat, '🔔 Разослано напоминаний: ' + (await sendReminders()));
+      {
+        const r = await sendReminders();
+        return send(chat, '🔔 Разослано напоминаний: ' + r.sent + (r.queued ? NL + '⏳ В очереди: ' + r.queued + ', уйдут автоматически' : ''));
+      }
     case '/setmenu': {
       if (!store.isAdmin(uname)) return deny();
       const res = [];

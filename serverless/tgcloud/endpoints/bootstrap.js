@@ -6,7 +6,8 @@ import { canEdit } from '../lib/roles.js';
 import { today } from '../lib/time.js';
 
 export default endpoint(async (input, u) => {
-  const sch = await listSchedules();
+  const val = await store.getMany(['cache:schedules4', 'ud:' + u.id, 'user:' + u.id, 'assistants']);
+  const sch = await listSchedules(false, val('cache:schedules4'));
   const all = flatten(sch);
   const names = facultyList(all);
   const faculties = [];
@@ -18,9 +19,9 @@ export default endpoint(async (input, u) => {
       files[fi + ':' + di] = all.filter((e) => e.faculty === name && e.course === p.course && e.direction === p.direction).map((e) => e.file);
     });
   });
-  const me = Object.assign({ done: [], notes: {}, favs: [] }, await store.get('ud:' + u.id, {}));
-  const saved = await store.touch(u.id);
-  const isAsst = await store.isAssistant(u.username);
+  const me = Object.assign({ done: [], notes: {}, favs: [] }, val('ud:' + u.id, {}));
+  const saved = await store.touch(u.id, val('user:' + u.id, {}));
+  const isAsst = store.isAdmin(u.username) || (!!u.username && val('assistants', []).includes(u.username.toLowerCase()));
   const assistant = isAsst && (await canEdit(u.username, saved));
   if (isAsst && u.username && saved.username !== u.username) {
     saved.username = u.username;
