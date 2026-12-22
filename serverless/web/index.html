@@ -10,6 +10,7 @@
 <link rel='stylesheet' href='style.css'>
 <link rel='stylesheet' href='glisse-nav.css'>
 <link rel='stylesheet' href='glass-theme.css'>
+<link rel='stylesheet' href='polish.css'>
 <style>
 @media not (prefers-reduced-transparency: reduce) {
 html.sb-glass-theme:not([data-card-blur=on]) #view :is(.card,.cal,.ux-group>summary,.ux-group[open]>.ux-body,.sheet-section>summary,.sheet-section[open]) {background:var(--sb-surface)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
@@ -58,6 +59,7 @@ const observer=new MutationObserver(scan);observer.observe(document.body,{childL
 <script src='ui-refinements.js'></script>
 <script src='schedule-editor.js'></script>
 <script src='version-footer.js'></script>
+<script src='polish.js'></script>
 <script src='glisse-nav.js' defer></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function(){});</script>
 </body>

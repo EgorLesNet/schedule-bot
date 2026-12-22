@@ -1,0 +1,112 @@
+/* Единый вид поверх существующей раскладки. Цвета берутся только из темы Telegram (--tg-theme-*, --sb-*), нижнее меню не меняется.
+   Шкала: отступы 4/8/12/16, радиусы 16 (карточка) / 12 (кнопка, поле) / 8 (метка), текст 13/15/17/21.
+   Префикс html.sb-glass-theme нужен, чтобы перекрыть стили, которые скрипты добавляют позже. */
+:root{--p-accent:var(--tg-theme-button-color,#2481cc);--p-link:var(--tg-theme-link-color,#2481cc);--p-fill:#8882;--p-line:#8883;--p-soft:#8882;--p-danger:#c9302c;--p-danger-soft:#d332}
+:root[data-theme=dark]{--p-danger:#ff7b72;--p-danger-soft:#ff7b7226}
+@supports(color:color-mix(in srgb,red,transparent)){
+:root{--p-fill:color-mix(in srgb,var(--sb-text) 7%,transparent);--p-line:color-mix(in srgb,var(--sb-text) 11%,transparent);--p-soft:color-mix(in srgb,var(--p-accent) 13%,transparent)}
+:root[data-theme=dark]{--p-fill:color-mix(in srgb,var(--sb-text) 10%,transparent);--p-soft:color-mix(in srgb,var(--p-accent) 22%,transparent)}
+}
+html.sb-glass-theme body{font-size:15px;line-height:1.4;-webkit-text-size-adjust:100%}
+html.sb-glass-theme body::before{display:none}
+html.sb-glass-theme :is(button,input,select,textarea){font-family:inherit}
+html.sb-glass-theme :is(button,summary,[role=button]){-webkit-tap-highlight-color:transparent}
+html.sb-glass-theme :is(button,summary,input,select,textarea,a,[role=button]):focus-visible{outline:2px solid var(--p-accent);outline-offset:2px}
+
+/* Карточки: одна ровная поверхность, без ореола */
+html.sb-glass-theme:not([data-card-blur=on]) #view :is(.card,.cal,.ux-group>summary,.ux-group[open]>.ux-body,.sheet-section>summary,.sheet-section[open]){background:var(--sb-flat)!important;box-shadow:none}
+html.sb-glass-theme :is(.card,.cal,.sb-glass-surface.sb-glass-rendered){box-shadow:none}
+html.sb-glass-theme :is(.card,.cal){border-radius:16px;padding:16px}
+html.sb-glass-theme .card h3{font-size:17px;line-height:1.3;font-weight:600;margin:0 0 8px}
+html.sb-glass-theme .card p{margin:8px 0}
+html.sb-glass-theme .card>:last-child{margin-bottom:0}
+
+/* Кнопки: главная залита, обычная нейтральная, удаление без сплошного красного */
+html.sb-glass-theme :is(.nav button,.card button,button.big,.linkform button){min-height:44px;border-radius:12px;font-size:15px;font-weight:500}
+html.sb-glass-theme :is(.card,.linkform,.toolbar) button.mini,html.sb-glass-theme button.mini{flex:none;width:auto;min-height:40px;margin:8px 8px 0 0;padding:8px 12px;border:0;border-radius:12px;font-size:14px;font-weight:500}
+html.sb-glass-theme .toolbar button.mini{margin:0}
+html.sb-glass-theme :is(.card button.alt,.linkform button.alt,button.mini.alt,button.big.alt,.chip:not(.on)){background:var(--p-fill);color:var(--sb-text);box-shadow:none}
+html.sb-glass-theme :is(.card,.linkform,.toolbar) button.danger,html.sb-glass-theme button.mini.danger{background:var(--p-danger-soft);color:var(--p-danger)}
+html.sb-glass-theme .chip{min-height:44px;border-radius:12px;padding:8px 14px;font-weight:500}
+html.sb-glass-theme :is(.card button,.chip,button.big,.nav button,.cal button):active:not(:disabled){opacity:.65}
+html.sb-glass-theme button:disabled{opacity:.45}
+html.sb-glass-theme button.big.schedule-editor-open{background:var(--p-soft);color:var(--p-link)}
+html.sb-glass-theme .nav{margin-bottom:12px}
+html.sb-glass-theme .nav button{background:var(--p-fill);color:var(--sb-text)}
+html.sb-glass-theme .nav button.mid{font-size:15px;font-weight:600}
+html.sb-glass-theme :is(input[type=text],input[type=url],input[type=search],input[type=date],input[type=time],select,textarea,.eu-date){min-height:44px;border-radius:12px;border-color:var(--p-line);box-shadow:none;font-size:16px}
+
+/* Иконки вместо эмодзи (polish.js) */
+.p-ic{width:18px;height:18px;flex:none;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.p-ic.fill{fill:currentColor}
+.p-ic.ok{color:#2e9e4f}
+.p-ic.star{color:var(--p-accent)}
+.p-ic.warn{color:#c77700}
+[data-theme=dark] .p-ic.warn{color:#ffb340}
+.p-src{display:none}
+.p-ic+.p-src{margin-right:0}
+.p-ic.gap-r{margin-right:6px}
+.p-ic.gap-l{margin-left:6px}
+html.sb-glass-theme .card h3>.p-ic.go{float:right;margin-top:2px;color:var(--sb-muted)}
+
+/* Ближайшая пара */
+html.sb-glass-theme:not([data-card-blur=on]) #view .ux-hero.ux-hero.card{border-left:0;background:var(--p-soft)!important}
+html.sb-glass-theme .ux-hero .ux-title{margin:4px 0 8px;font-weight:650}
+html.sb-glass-theme .ux-hero .ux-meta{font-size:15px}
+html.sb-glass-theme .ux-hero .muted{color:var(--sb-text);opacity:.75}
+
+/* Пары */
+html.sb-glass-theme :is(.lesson,.res){position:relative;border-left:0;border-top-color:var(--p-line);padding-left:14px}
+html.sb-glass-theme:not([data-density=compact]) .lesson{padding-top:14px;padding-bottom:8px}
+html.sb-glass-theme :is(.lesson,.res)::before{content:'';position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:2px;background:var(--c,transparent)}
+html.sb-glass-theme .lesson.now{background:var(--p-soft);border-radius:12px;padding-right:12px}
+html.sb-glass-theme .lesson>.grow>b{border-bottom:0!important;font-size:16px;font-weight:600;line-height:1.35;margin-bottom:2px}
+html.sb-glass-theme .lesson>.grow>b[data-sc]::after{content:'\00a0›';color:var(--sb-muted);font-weight:400}
+html.sb-glass-theme .lesson>.time .ui-start{font-size:16px;font-weight:600;color:var(--sb-text)}
+html.sb-glass-theme .lesson .ui-meta{margin:2px 0;font-size:14px}
+html.sb-glass-theme .lesson .ui-room{font-weight:600;box-shadow:none;background:var(--p-soft)}
+html.sb-glass-theme .lesson :is(.hw,.note){position:relative;margin-top:8px;padding-left:24px;line-height:1.45;overflow-wrap:anywhere}
+html.sb-glass-theme .lesson :is(.hw,.note)>.ui-icon{position:absolute;left:0;top:2px;color:var(--sb-muted)}
+html.sb-glass-theme .lesson .hw{font-size:15px}
+html.sb-glass-theme .lesson .note{font-size:14px}
+html.sb-glass-theme .lesson .acts:not(.lesson-menu){align-items:center;margin-top:2px}
+html.sb-glass-theme .lesson .acts:not(.lesson-menu)>button.mini.alt{margin:0;background:transparent;color:var(--p-link)}
+html.sb-glass-theme .lesson .acts:not(.lesson-menu)>button.mini.alt:first-child{padding-left:0}
+html.sb-glass-theme .lesson .acts:not(.lesson-menu)>button.lesson-menu-btn.mini.alt{margin-left:auto;padding:0;color:var(--sb-muted)}
+html.sb-glass-theme .lesson-menu{gap:8px;padding-bottom:8px}
+html.sb-glass-theme .lesson-menu>button.mini{margin:0}
+html.sb-glass-theme .lesson-menu>.ux-action-context{font-size:13px;margin:0}
+.lesson-menu button[data-lone]::after{margin-left:6px}
+.lesson-menu button[data-lone=star]::after{content:'В избранное'}
+.lesson-menu button[data-lone=starred]::after{content:'В избранном'}
+.lesson-menu button[data-lone=note]::after{content:'Заметка'}
+.lesson-menu button[data-lone=gear]::after{content:'Изменить пару'}
+
+/* ДЗ */
+html.sb-glass-theme .hwc>b,html.sb-glass-theme .hw-archive .card>b{font-size:16px;font-weight:600;line-height:1.35}
+html.sb-glass-theme .hwc>p{margin:4px 0 0;line-height:1.45;overflow-wrap:anywhere}
+html.sb-glass-theme .hwc.done p{text-decoration:none}
+html.sb-glass-theme .hwc.done>button.mini:not(.alt):not(.danger){background:var(--p-soft);color:var(--p-link)}
+html.sb-glass-theme .hw-group{color:var(--sb-text);font-size:15px;font-weight:600!important;margin:20px 4px 8px!important}
+html.sb-glass-theme a{overflow-wrap:anywhere;word-break:normal!important}
+
+/* Настройки: группа — одна поверхность, внутри разделители вместо карточек в карточке */
+html.sb-glass-theme .ux-group{border-radius:16px;overflow:hidden}
+html.sb-glass-theme .ux-group>summary{display:flex;align-items:center;justify-content:space-between;min-height:52px;box-sizing:border-box;padding:12px 16px;border-radius:0;font-size:17px;font-weight:600;list-style:none}
+html.sb-glass-theme .ux-group>summary::-webkit-details-marker{display:none}
+html.sb-glass-theme .ux-group>summary::after{content:'';width:8px;height:8px;margin-right:4px;border:solid var(--sb-muted);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .18s ease}
+html.sb-glass-theme .ux-group[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
+html.sb-glass-theme .ux-group>.ux-body{padding:0 16px}
+html.sb-glass-theme:not([data-card-blur=on]) #view .ux-body>.card{background:transparent!important;border-radius:0;margin:0;padding:16px 0;border-top:1px solid var(--p-line)}
+html.sb-glass-theme .ux-body>.card>h3{font-size:15px}
+html.sb-glass-theme label>.muted{font-size:14px}
+html.sb-glass-theme :is(.alerts-card,.hwalerts-card,[data-ux-group=schedule]) label.row{flex-direction:row-reverse;justify-content:space-between;gap:16px;min-height:44px}
+html.sb-glass-theme :is(.alerts-card,.hwalerts-card,[data-ux-group=schedule]) label.row input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none;width:50px;height:30px;margin:0;border-radius:15px;background:color-mix(in srgb,var(--sb-text) 22%,transparent);transition:background .18s ease}
+html.sb-glass-theme :is(.alerts-card,.hwalerts-card,[data-ux-group=schedule]) label.row input[type=checkbox]::before{content:'';position:absolute;left:2px;top:2px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .18s ease}
+html.sb-glass-theme :is(.alerts-card,.hwalerts-card,[data-ux-group=schedule]) label.row input[type=checkbox]:checked{background:var(--p-accent)}
+html.sb-glass-theme :is(.alerts-card,.hwalerts-card,[data-ux-group=schedule]) label.row input[type=checkbox]:checked::before{transform:translateX(20px)}
+html.sb-glass-theme .ui-density-options button[aria-pressed=true]{outline:0;background:var(--p-soft);color:var(--p-link)}
+html.sb-glass-theme .erow{border-top-color:var(--p-line);padding:10px 0;font-size:15px}
+html.sb-glass-theme .erow button.mini{margin:0}
+@media(prefers-reduced-motion:reduce){html.sb-glass-theme .ux-group>summary::after,html.sb-glass-theme label.row input,html.sb-glass-theme label.row input::before{transition:none!important}}
+html.sb-glass-theme #view section.card>b+button.mini{margin-left:10px}

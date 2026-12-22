@@ -33,7 +33,7 @@
   // ---------- ДЗ: заголовки по датам (внутри даты сначала невыполненные) ----------
   function dateLabel(date, now) {
     const rel = date === now ? 'Сегодня · ' : date === add(now, 1) ? 'Завтра · ' : date === add(now, 2) ? 'Послезавтра · ' : '';
-    return (date < now ? '⚠️ ' : '') + rel + fullLabel(date);
+    return (date < now ? 'Прошло · ' : '') + rel + fullLabel(date);
   }
 
   function groupHw(root) {
@@ -59,7 +59,7 @@
     for (const x of items) {
       if (x.date !== last) {
         last = x.date;
-        frag.append(h('p', { class: 'muted hw-group', style: 'font-weight:700;margin:14px 4px 4px;text-align:left' }, dateLabel(x.date, now) + ' · ' + count[x.date]));
+        frag.append(h('p', { class: 'muted hw-group', style: 'font-weight:700;margin:14px 4px 4px;text-align:left' }, dateLabel(x.date, now) + (count[x.date] > 1 ? ' · ' + count[x.date] : '')));
       }
       frag.append(x.el);
     }

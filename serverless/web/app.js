@@ -35,7 +35,7 @@ const fullLabel = (s) => DAYS[wd(s)] + ', ' + fd(s);
 const $ = (q) => document.querySelector(q);
 const nowMsk = () => { const d = new Date(Date.now() + 3 * 3600000); return { date: d.toISOString().slice(0, 10), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; };
 const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-const fmtMin = (m) => (m >= 60 ? Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин' : m + ' мин');
+const fmtMin = (m) => (m >= 60 ? Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '') : m + ' мин');
 const hue = (s) => { let x = 0; for (const c of String(s)) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x % 360; };
 const normMe = (m) => Object.assign({ done: [], notes: {}, favs: [] }, m || {});
 const ask = (m) => new Promise((res) => { if (tg && tg.showConfirm) tg.showConfirm(m, res); else res(confirm(m)); });
@@ -184,7 +184,8 @@ function calendar() {
       grid.append(b);
     }
     const todayBtn = h('button', { class: 'todaybtn', onclick: () => { buzz.tap(); jumpToday(); render(); } }, 'Сегодня');
-    box.replaceChildren(head, grid, todayBtn);
+    const now = nowMsk().date;
+    box.replaceChildren(head, grid, ...(S.date === now && month === now.slice(0, 7) ? [] : [todayBtn]));
     monthMarks(month).then((list) => {
       if (my !== seq) return;
       for (const ds of list) if (btns[ds]) btns[ds].append(dot());
@@ -364,7 +365,7 @@ async function viewDay() {
   const live = nowMsk().date === d.date ? liveBanner(d) : null;
   const main = h('div', {}, live, calendar(), dayCard(d));
   const res = h('div', {});
-  const q = h('input', { type: 'search', placeholder: 'Поиск: предмет или преподаватель' });
+  const q = h('input', { type: 'search', placeholder: 'Поиск', 'aria-label': 'Поиск по предмету или преподавателю' });
   let tm;
   q.addEventListener('input', () => {
     clearTimeout(tm);
@@ -385,8 +386,7 @@ async function viewWeek() {
   const cur = S.week === wk(nowMsk().date);
   return h('div', {},
     nav(() => { S.week = add(S.week, -7); }, () => { S.week = add(S.week, 7); }, () => { S.week = wk(nowMsk().date); }, weekLabel(S.week)),
-    h('p', { class: 'muted center' }, cur ? 'Текущая неделя' : 'Нажмите на интервал, чтобы вернуться к текущей неделе'),
-    h('div', { class: 'toolbar' }, h('span', { class: 'grow' }), favChip()),
+    h('div', { class: 'toolbar' }, h('span', { class: 'grow muted' }, cur ? 'Текущая неделя' : h('button', { class: 'chip', onclick: () => { buzz.tap(); S.week = wk(nowMsk().date); render(); } }, 'К текущей неделе')), favChip()),
     days.map(dayCard));
 }
 

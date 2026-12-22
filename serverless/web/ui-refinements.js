@@ -85,7 +85,7 @@
       const body = row.querySelector(':scope>.grow'), title = body?.querySelector(':scope>b');
       if (!body || !title) continue;
       const menu = row.querySelector('.lesson-menu');
-      if (menu && !menu.querySelector('.ux-action-context')) menu.prepend(node('div', 'Действия: ' + title.textContent + '. Избранное и заметки — личные; правки и ссылки — для потока.', 'ux-action-context'));
+      if (menu && S.boot?.assistant && !menu.querySelector('.ux-action-context')) menu.prepend(node('div', 'Избранное и заметки видны только вам, правки и ссылки — всему потоку.', 'ux-action-context'));
       const edit = [...row.querySelectorAll('.linkform')].find(form => [...form.children].some(child => child.tagName === 'BUTTON' && child.textContent.trim() === 'Отменить пару'));
       if (edit && !edit.querySelector('.ux-edit-context')) edit.prepend(node('p', 'Изменения занятия применяются к выбранному потоку. Для массовых действий проверьте область применения.', 'muted ux-edit-context'));
       if (daysContext !== context() || body.querySelector('.ux-change-info')) continue;
