@@ -25,12 +25,17 @@ jobs:
     environment: TGCLOUD_TOKEN
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: tgcloud
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: 24
+      # Версия CLI и всех его зависимостей закреплена в serverless/package-lock.json; секреты этому шагу не передаются
+      - name: Install pinned CLI
+        working-directory: serverless
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run reminders tick on Telegram Serverless
         working-directory: serverless
         env:
@@ -40,7 +45,7 @@ jobs:
           mkdir -p .tgcloud
           # Один вызов ограничен по времени (около 2 секунд отправки) и срабатывает не чаще раза в 45 секунд, поэтому повторяем до 3 раз, пока есть что отправлять
           for i in 1 2 3; do
-            OUT=$(npx -y -p @tgcloud/cli tgcloud run endpoints/tick '{}' --ctx '{ initData: { user: { id: 1 } } }' 2>&1) || { echo "$OUT"; exit 1; }
+            OUT=$(npx --no-install tgcloud run endpoints/tick '{}' --ctx '{ initData: { user: { id: 1 } } }' 2>&1) || { echo "$OUT"; exit 1; }
             echo "$OUT"
             if echo "$OUT" | grep -Eq 'sent[^0-9]{0,6}0([^0-9]|$)'; then break; fi
             if [ "$i" -lt 3 ]; then sleep 65; fi

@@ -1,0 +1,9 @@
+{
+  "name": "schedule-bot-serverless",
+  "private": true,
+  "description": "Инструменты деплоя и CI; версии закреплены в package-lock.json",
+  "devDependencies": {
+    "@tgcloud/cli": "0.3.0",
+    "json5": "2.2.3"
+  }
+}

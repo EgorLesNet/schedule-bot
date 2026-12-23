@@ -1,7 +1,7 @@
 import * as store from '../lib/store.js';
 import { getRenames, toOriginal } from '../lib/schedule.js';
 import { applyHw, applyFiles } from '../lib/hwsync.js';
-import { takeFromInbox, loadFiles, plain } from '../lib/files.js';
+import { takeFromInbox, loadFiles, plain, riskyIn } from '../lib/files.js';
 import { loadHist, pushVersion, moveHist } from '../lib/hwhist.js';
 import { notifyStreams } from '../lib/notify.js';
 import { endpoint } from '../lib/auth.js';
@@ -36,6 +36,11 @@ export default endpoint(async (input, u) => {
     const original = await toOriginal(course, stream, subject);
     const hk = original + '|' + date;
     const prev = (await store.loadHw(course, stream))[hk];
+
+    if ((act === 'add' || act === 'edit') && Array.isArray(input.files) && input.files.length) {
+      const risky = await riskyIn(u.id, input.files.slice(0, 10).map(String));
+      if (risky) throw new Error('Такой тип файла нельзя прикрепить к ДЗ: ' + risky);
+    }
 
     if (act === 'history') {
       const list = ((await loadHist(course, stream))[hk]) || [];

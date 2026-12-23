@@ -1,3 +1,4 @@
+import { EndpointError } from 'sdk';
 import * as store from './store.js';
 
 // Главы клуба: числовые Telegram ID (leaders) и @username (heads). Для username id запоминается при первом входе человека в раздел клубов.
@@ -21,13 +22,31 @@ export function bindHeads(d, u) {
   return changed;
 }
 
+// Какой строке в базе соответствует прочитанный список клубов: нужно, чтобы не затереть чужую параллельную правку
+const RAW = new WeakMap();
+async function readClubs() {
+  const raw = (await store.getRaw(['clubs'])).get('clubs');
+  let d = null;
+  try { d = raw === undefined ? null : JSON.parse(raw); } catch (e) {}
+  if (!d || !Array.isArray(d.sections)) d = defaultClubs();
+  RAW.set(d, raw);
+  return d;
+}
+
+export async function saveClubs(d) {
+  if (!(await store.swap('clubs', RAW.get(d), d))) throw new EndpointError('Список клубов только что изменил кто-то ещё. Обновите раздел и повторите.');
+  RAW.set(d, JSON.stringify(d));
+}
+
 export async function loadClubs(u) {
-  let d = await store.get('clubs', null);
-  if (!d || !Array.isArray(d.sections)) return defaultClubs();
+  let d = await readClubs();
   const name = normName(u && u.username);
   if (name && waiting(d, name)) {
-    const fresh = await store.get('clubs', null);
-    if (fresh && Array.isArray(fresh.sections) && bindHeads(fresh, u)) { await store.set('clubs', fresh); d = fresh; }
+    for (let i = 0; i < 4; i++) {
+      if (!bindHeads(d, u)) break;
+      if (await store.swap('clubs', RAW.get(d), d)) { RAW.set(d, JSON.stringify(d)); break; }
+      d = await readClubs();
+    }
   }
   return d;
 }

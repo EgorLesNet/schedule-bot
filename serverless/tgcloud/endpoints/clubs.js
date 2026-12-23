@@ -2,7 +2,7 @@ import { EndpointError } from 'sdk';
 import * as store from '../lib/store.js';
 import { endpoint } from '../lib/auth.js';
 import { allow } from '../lib/limit.js';
-import { loadClubs, isHead, headsOf, leadersOf, normName, validName } from '../lib/clubaccess.js';
+import { loadClubs, saveClubs, isHead, headsOf, leadersOf, normName, validName } from '../lib/clubaccess.js';
 import { purgeClub } from '../lib/clubsess.js';
 import { getSubs, subscribe, unsubscribe, countSubscribers, purgeSubs, refOf, MAX_SUBS } from '../lib/clubsubs.js';
 import { notifyClub, announceText } from '../lib/clubnotify.js';
@@ -77,7 +77,7 @@ export default endpoint(async (p, u) => {
   const s = d.sections.find((x) => x.id === p.section), c = s && s.clubs.find((x) => x.id === p.club);
   if (a === 'feed' || ['feed_add', 'feed_edit', 'feed_delete'].includes(a)) {
     if (!c || (d.open === false && !manages(c))) fail('Клуб недоступен');
-    const key = feedKey(s, c); let posts = await store.get(key, []), notified = null;
+    const key = feedKey(s, c); const postsRaw = (await store.getRaw([key])).get(key); let posts = (postsRaw && JSON.parse(postsRaw)) || [], notified = null;
     if (a !== 'feed') {
       if (!manages(c)) fail('forbidden');
       const old = posts.find((x) => x.id === p.id);
@@ -92,7 +92,7 @@ export default endpoint(async (p, u) => {
         if (old) Object.assign(old, { title, text: body, url: link, ...event, editedAt: Date.now(), editedBy: by });
         else posts.unshift({ id: id(), title, text: body, url: link, ...event, at: Date.now(), by });
       }
-      await store.set(key, posts);
+      if (!(await store.swap(key, postsRaw, posts))) fail('Ленту только что изменил кто-то ещё. Обновите её и повторите.');
       if (a === 'feed_add') { try { notified = await notifyClub(refOf(s, c), announceText(c, posts[0])); } catch (e) { notified = { sent: 0, total: 0, error: String((e && e.message) || e).slice(0, 120) }; } }
     }
     let offset = 0;
@@ -116,7 +116,7 @@ export default endpoint(async (p, u) => {
   }
   if (a === 'club_link') {
     if (!c || !manages(c)) fail('forbidden');
-    c.url = url(p.url); await store.set('clubs', d); return { url: c.url };
+    c.url = url(p.url); await saveClubs(d); return { url: c.url };
   }
   if (a === 'photo') {
     if (!c || (d.open === false && !manages(c))) fail('Фото недоступно');
@@ -128,7 +128,7 @@ export default endpoint(async (p, u) => {
     const key = photoKey(s, c), stageKey = key + ':stage:' + u.id;
     if (a === 'photo_remove') {
       c.photo = ''; c.photoVersion = '';
-      await store.set('clubs', d); await store.set(key, null); await store.set(stageKey, null); return result();
+      await saveClubs(d); await store.set(key, null); await store.set(stageKey, null); return result();
     }
     if (a === 'photo_begin') {
       if (!Number.isInteger(p.length) || p.length < 32 || p.length > 80000 || !Number.isInteger(p.count) || p.count !== Math.ceil(p.length / 12000)) fail('Недопустимый размер фото');
@@ -144,7 +144,7 @@ export default endpoint(async (p, u) => {
     const data = stage.parts.join('');
     if (stage.parts.some((x) => !x) || data.length !== stage.length || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(data)) fail('Ожидается сжатое JPEG-фото');
     const version = id(); await store.set(key, { data, version }); c.photo = ''; c.photoVersion = version;
-    await store.set('clubs', d); await store.set(stageKey, null); return result();
+    await saveClubs(d); await store.set(stageKey, null); return result();
   }
   if (a === 'club_edit') {
     if (!c || !manages(c)) fail('forbidden');
@@ -178,5 +178,5 @@ export default endpoint(async (p, u) => {
       }
     }
   }
-  await store.set('clubs', d); return result();
+  await saveClubs(d); return result();
 });

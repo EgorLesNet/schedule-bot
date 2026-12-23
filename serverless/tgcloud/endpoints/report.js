@@ -4,6 +4,7 @@ import { canEdit } from '../lib/roles.js';
 import { send } from '../lib/bot.js';
 import { notifyAssistants } from '../lib/notify.js';
 import { endpoint } from '../lib/auth.js';
+import { allow } from '../lib/limit.js';
 import { NL } from '../lib/config.js';
 
 // Сообщения об ошибках в парах: студент пишет, ассистенты потока получают заявку и могут отметить «исправлено» или отклонить
@@ -30,15 +31,19 @@ export default endpoint(async (input, u) => {
     if (list.filter((r) => r.uid === u.id).length >= 3) throw new EndpointError('Уже есть 3 неразобранных сообщения, дождитесь ответа');
     if (list.length >= 50) throw new EndpointError('queue full');
     const id = Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
-    list.push({ id, uid: u.id, uname: u.username || '', date, start, summary, text, at: Date.now() });
-    await store.set(k, list);
+    const row = { id, uid: u.id, uname: u.username || '', date, start, summary, text, at: Date.now() };
+    if (!(await allow(u.id, 'report-add', 10, 3600000))) throw new EndpointError('Слишком часто, попробуйте позже');
+    await store.update(k, [], (l) => (list = l.concat([row])));
     await notifyAssistants(course, stream, '⚠️ Сообщение об ошибке в расписании: ' + summary + ', ' + dm(date) + ' ' + start + NL + text.slice(0, 300) + NL + 'Откройте вкладку «ДЗ» в приложении.', u.id);
   } else if (a === 'resolve') {
     if (!assistant) throw new EndpointError('forbidden');
-    const r = list.find((x) => x.id === input.id);
+    let r = null;
+    await store.update(k, [], (l) => {
+      r = l.find((x) => x.id === input.id) || null;
+      list = l.filter((x) => x !== r);
+      return r ? list : undefined;
+    });
     if (r) {
-      list = list.filter((x) => x.id !== r.id);
-      await store.set(k, list);
       const msg = input.ok === false
         ? 'ℹ️ Мы проверили ваше сообщение по паре «' + r.summary + '» (' + dm(r.date) + '): изменений не требуется.'
         : '✅ Спасибо! Ошибку в расписании («' + r.summary + '», ' + dm(r.date) + ') исправили.';
@@ -46,5 +51,5 @@ export default endpoint(async (input, u) => {
     }
   }
 
-  return { pending: assistant ? list : [], mine: list.filter((r) => r.uid === u.id).length };
+  return { pending: assistant ? list.map(({ uid, ...r }) => r) : [], mine: list.filter((r) => r.uid === u.id).length };
 });

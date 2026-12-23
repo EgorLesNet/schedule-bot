@@ -87,10 +87,17 @@ export async function createBackup(label) {
   return { id: backupId(ts), ts, keys, bytes, parts, pruned };
 }
 
+// Права и отозванные согласия из старой копии не возвращаем: снятый ассистент не получает роль обратно,
+// удалённые человеком данные клубов остаются удалёнными. Если этих ключей в базе нет (база пустая), они берутся из копии.
+const RIGHTS = ['assistants', 'roles', 'idbind'];
+const PERSONAL = /^(clubprofile|clubconsent|clubmine|clubticket|clubatt|clubattidx):/;
+
 async function applyRows(rows) {
+  const guarded = rows.map((r) => r[0]).filter((k) => RIGHTS.includes(k) || PERSONAL.test(k));
+  const now = await store.getRaw(guarded);
   let n = 0;
   for (const [key, value, updatedAt] of rows) {
-    if (skip(key)) continue;
+    if (skip(key) || (RIGHTS.includes(key) && now.has(key)) || (PERSONAL.test(key) && now.has(key))) continue;
     await db.insert(kv).values({ key, value, updatedAt }).onConflictDoUpdate({ target: kv.key, set: { value, updatedAt } }).run();
     n++;
   }

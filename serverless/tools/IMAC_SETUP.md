@@ -1,6 +1,6 @@
 # iMac relay: setup and recovery
 
-This replaces the experimental direct HTTP transport. Do not deploy backupMac/backupMacReceipt for this design. Do not use imac_backup_worker.py or its old plist. The source bot and its existing cloud snapshots remain in TGCloud; iMac uses Python 3.11, git, SSH and OpenSSL, not Node. No MacBook backup job is needed. The MacBook is only an optional one-time deployment/recovery workstation.
+This replaces the experimental direct HTTP transport. The old backupMac/backupMacReceipt endpoints and their worker were removed from the project. The source bot and its existing cloud snapshots remain in TGCloud; iMac uses Python 3.11, git, SSH and OpenSSL, not Node. No MacBook backup job is needed. The MacBook is only an optional one-time deployment/recovery workstation.
 
 ## Prerequisites and limits
 
@@ -37,7 +37,7 @@ It pulls ciphertext, verifies chunks, decrypts onto the encrypted volume, valida
 
 ## Cloud deployment
 
-On a machine with working TGCloud CLI 0.2.0: fetch/status first, copy reviewed lib/bot.js and endpoints/backupRelayReceipt.js into the linked production project, inspect diff, push only those two files. No force. Relay calls backupExport locally through CLI; keep that source module and existing lib/backup.js available in the source checkout. recoveryImport is for an isolated target, not production. Existing /backup still creates cloud snapshots. /backups appends signed historical iMac receipts with the date of last confirmation; it does not claim that iMac is currently online. /restore remains the legacy cloud restore and does not restore iMac archives.
+On a machine with working TGCloud CLI 0.3.0: fetch/status first, copy reviewed lib/bot.js and endpoints/backupRelayReceipt.js into the linked production project, inspect diff, push only those two files. No force. Relay calls backupExport locally through CLI; keep that source module and existing lib/backup.js available in the source checkout. recoveryImport is for an isolated target, not production. Existing /backup still creates cloud snapshots. /backups appends signed historical iMac receipts with the date of last confirmation; it does not claim that iMac is currently online. /restore remains the legacy cloud restore and does not restore iMac archives.
 
 ## Full archive recovery
 

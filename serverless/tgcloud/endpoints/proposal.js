@@ -3,7 +3,7 @@ import * as store from '../lib/store.js';
 import { loadEvents, toOriginal } from '../lib/schedule.js';
 import { LANG_NAME, langDates } from '../lib/lang.js';
 import { applyHw, applyFiles } from '../lib/hwsync.js';
-import { getInbox, takeFromInbox, plain } from '../lib/files.js';
+import { getInbox, takeFromInbox, plain, RISKY } from '../lib/files.js';
 import { notifyStreams, notifyAssistants } from '../lib/notify.js';
 import { send } from '../lib/bot.js';
 import { endpoint } from '../lib/auth.js';
@@ -18,8 +18,9 @@ const fmt = (d) => d.slice(8) + '.' + d.slice(5, 7);
 // Тексты длинные можно: предложение студента до 10000 символов, при принятии ассистент может дополнить до 20000 (как в homework.js)
 const PROP_MAX = 10000;
 const HW_MAX = 20000;
-// Исполняемые и установочные форматы: студент не может приложить их к предложению (после принятия файл уходит всему потоку)
-const RISKY = /[.](apk|xapk|exe|msi|bat|cmd|com|scr|dll|jar|js|jse|vbs|vbe|ps1|sh|lnk|iso|dmg|pkg|app|hta|reg|appx|msix)$/i;
+
+// Числовые id автора и внутренние идентификаторы файлов в приложение не отдаём
+const view = ({ uid, files, ...p }) => ({ ...p, files: (files || []).map((f) => ({ name: f.name, kind: f.kind, size: f.size })) });
 
 // Уведомляем только тех ассистентов и админа, которые могут править этот поток (с учётом ролей)
 export default endpoint(async (input, u) => {
@@ -51,18 +52,21 @@ export default endpoint(async (input, u) => {
     }
     const files = ids.length ? (await takeFromInbox(u.id, ids)).map(plain) : [];
     const id = Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
-    list.push({ id, uid: u.id, uname: u.username || '', subject, original, date, text, files, at: Date.now() });
-    await store.set(k, list);
+    const row = { id, uid: u.id, uname: u.username || '', subject, original, date, text, files, at: Date.now() };
+    await store.update(k, [], (l) => (list = l.concat([row])));
     await notifyAssistants(course, stream, '💡 Новое предложение ДЗ: ' + subject + ', ' + fmt(date) + NL + text.slice(0, 200) + (files.length ? NL + '📎 Файлы: ' + files.map((f) => f.name).join(', ').slice(0, 200) : '') + NL + 'Откройте вкладку «ДЗ» в приложении.', u.id);
   } else if (a === 'cancel') {
-    list = list.filter((p) => !(p.id === input.id && p.uid === u.id));
-    await store.set(k, list);
+    await store.update(k, [], (l) => (list = l.filter((p) => !(p.id === input.id && p.uid === u.id))));
   } else if (a === 'approve' || a === 'reject') {
     if (!assistant) throw new EndpointError('forbidden');
-    const p = list.find((x) => x.id === input.id);
+    // Забираем предложение из очереди одним действием: два ассистента не примут его дважды
+    let p = null;
+    await store.update(k, [], (l) => {
+      p = l.find((x) => x.id === input.id) || null;
+      list = l.filter((x) => x !== p);
+      return p ? list : undefined;
+    });
     if (p) {
-      list = list.filter((x) => x.id !== p.id);
-      await store.set(k, list);
       if (a === 'approve') {
         const t = String(input.text || p.text).trim().slice(0, HW_MAX) || p.text;
         const prev = (await store.loadHw(course, stream))[p.original + '|' + p.date];
@@ -81,7 +85,7 @@ export default endpoint(async (input, u) => {
   }
 
   return {
-    pending: assistant ? list : [],
-    mine: list.filter((p) => p.uid === u.id),
+    pending: assistant ? list.map(view) : [],
+    mine: list.filter((p) => p.uid === u.id).map(view),
   };
 });

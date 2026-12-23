@@ -138,15 +138,17 @@ export default async function (message) {
       const p = arg.split(' ');
       const name = (p[1] || '').split('@').join('').toLowerCase();
       if (!name || (p[0] !== 'add' && p[0] !== 'del')) return send(chat, 'Формат: /assistant add @user или /assistant del @user');
-      let list = await store.get('assistants', []);
-      list = list.filter((x) => x !== name);
-      if (p[0] === 'add') list.push(name);
-      else {
-        const roles = await store.get('roles', {});
-        delete roles[name];
-        await store.set('roles', roles);
+      if (!/^[a-z][a-z0-9_]{2,31}$/.test(name)) return send(chat, 'Некорректный ник: латиница, цифры и _, от 3 до 32 символов');
+      let list = [];
+      await store.update('assistants', [], (l) => {
+        list = l.filter((x) => x !== name);
+        if (p[0] === 'add') list.push(name);
+        return list;
+      });
+      if (p[0] === 'del') {
+        await store.update('roles', {}, (r) => { delete r[name]; return r; });
+        await store.update('idbind', {}, (b) => { delete b[name]; return b; });
       }
-      await store.set('assistants', list);
       return send(chat, '✅ Ассистенты: ' + (list.join(', ') || 'нет'));
     }
     case '/assistants': {

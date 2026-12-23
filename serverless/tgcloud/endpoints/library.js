@@ -3,7 +3,7 @@ import * as store from '../lib/store.js';
 import { endpoint } from '../lib/auth.js';
 import { allEntries, loadEvents, toOriginal } from '../lib/schedule.js';
 import { scopesOf } from '../lib/roles.js';
-import { getInbox, dropInbox, plain, sendFiles } from '../lib/files.js';
+import { getInbox, dropInbox, plain, sendFiles, RISKY } from '../lib/files.js';
 import { allow } from '../lib/limit.js';
 const categories = { program: 'Программа курса', assessment: 'Требования к зачёту / экзамену', literature: 'Литература', links: 'Полезные ссылки', other: 'Другие материалы' };
 const text = (v, n) => String(v || '').trim().slice(0, n);
@@ -30,7 +30,9 @@ export default endpoint(async (p, u) => {
     [s.faculty, s.course, s.stream].some((v) => typeof v === 'string' && v.length) &&
     (!s.faculty || s.faculty === entry.faculty) && (!s.course || s.course === entry.course) && (!s.stream || s.stream === entry.key)));
   const key = 'library:' + JSON.stringify([user.course, user.stream, original]);
-  let items = await store.get(key, []);
+  const raw = (await store.getRaw([key])).get(key);
+  let items = (raw && JSON.parse(raw)) || [];
+  const save = async () => { if (!(await store.swap(key, raw, items))) fail('Библиотеку только что изменил кто-то ещё. Откройте карточку заново.'); };
   const a = p.action || 'list';
   const permitted = (x) => x.status === 'published' || editor || x.authorId === u.id;
   if (a === 'send') {
@@ -52,6 +54,8 @@ export default endpoint(async (p, u) => {
     const inbox = await getInbox(u.id);
     const attachments = ids.map((id) => inbox.find((f) => f.id === id));
     if (attachments.some((f) => !f)) fail('Файл отсутствует во входящих или срок хранения истёк');
+    const risky = attachments.find((f) => RISKY.test(String(f.name).trim()));
+    if (risky) fail('Такой тип файла нельзя добавить в библиотеку: ' + risky.name);
     const keep = old && !p.clearFiles ? old.files : [];
     const fs = [...keep];
     for (const f of attachments.map(plain)) if (!fs.some((x) => x.uid === f.uid)) fs.push(f);
@@ -64,7 +68,7 @@ export default endpoint(async (p, u) => {
       status: editor ? 'published' : 'pending', pinned: editor && !!p.pinned,
       reviewedBy: editor ? author(u) : '', reason: '' };
     if (old) items = items.map((v) => v === old ? x : v); else items.push(x);
-    await store.set(key, items);
+    await save();
     if (ids.length) await dropInbox(u.id, ids);
   } else if (['approve', 'reject', 'pin', 'delete'].includes(a)) {
     const x = items.find((x) => x.id === p.id);
@@ -83,7 +87,7 @@ export default endpoint(async (p, u) => {
       }
       x.updatedAt = Date.now();
     }
-    await store.set(key, items);
+    await save();
   } else if (a !== 'list') fail('bad action');
   return { editor, categories, items: items.filter(permitted).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.at - a.at)
     .map((x) => ({ id: x.id, title: x.title, text: x.text, url: x.url, category: x.category, by: x.by,

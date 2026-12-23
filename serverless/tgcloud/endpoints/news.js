@@ -33,7 +33,8 @@ export default endpoint(async (input, u) => {
   const permitted = allowed(u.username, u.id);
   const canPost = !!current && permitted.some((e) => key(e) === key(current));
   const admin = store.isAdmin(u.username);
-  const stored = await store.get('news', []);
+  const raw = (await store.getRaw(['news'])).get('news');
+  const stored = (raw && JSON.parse(raw)) || [];
   let all = stored.filter((n) => n.until >= addDays(day, -7));
   let dirty = all.length !== stored.length;
 
@@ -63,7 +64,7 @@ export default endpoint(async (input, u) => {
   } else if (input.action !== 'list') {
     throw new EndpointError('bad action');
   }
-  if (dirty) await store.set('news', all);
+  if (dirty && !(await store.swap('news', raw, all)) && input.action !== 'list') throw new EndpointError('Объявления только что изменил кто-то ещё. Повторите действие.');
 
   // Повторная проверка текущих прав автора: отзыв или сужение роли скрывает объявление.
   // Старые записи без точной аудитории не показываем: выбранный при публикации курс восстановить нельзя.

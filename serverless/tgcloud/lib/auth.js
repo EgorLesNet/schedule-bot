@@ -16,15 +16,19 @@ export async function secure(user) {
   const bind = val('idbind', {});
   if (!privileged) {
     if (has(bind, name)) {
-      delete bind[name];
-      await store.set('idbind', bind);
+      await store.update('idbind', {}, (b) => { if (!has(b, name)) return undefined; delete b[name]; return b; });
     }
     return user;
   }
   if (!has(bind, name)) {
-    bind[name] = user.id;
-    await store.set('idbind', bind);
-    return user;
+    let owner = user.id;
+    await store.update('idbind', {}, (b) => {
+      if (has(b, name)) { owner = b[name]; return undefined; }
+      owner = user.id;
+      b[name] = user.id;
+      return b;
+    });
+    return owner === user.id ? user : Object.assign({}, user, { username: '' });
   }
   if (bind[name] === user.id) return user;
   return Object.assign({}, user, { username: '' });

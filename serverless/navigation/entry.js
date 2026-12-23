@@ -30,7 +30,7 @@ if (legacy && typeof TABS !== 'undefined' && typeof S !== 'undefined' && typeof 
     useEffect(() => {
       const frame = requestAnimationFrame(() => {
         if (failed || !host.querySelector('.lg-tab-bar[data-ready]')) return;
-        html.classList.add('sb-glisse-ready'); html.dataset.navigation = 'glisse-0.4.3';
+        html.classList.add('sb-glisse-ready'); html.dataset.navigation = 'glisse-1.0.2';
         const focused = legacy.contains(document.activeElement);
         legacy.setAttribute('aria-hidden', 'true');
         if (focused) host.querySelector('.lg-tab[data-selected]')?.focus({ preventScroll: true });

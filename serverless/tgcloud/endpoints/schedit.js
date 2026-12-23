@@ -11,6 +11,10 @@ import { NL } from '../lib/config.js';
 const D = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 const T = /^[0-9]{2}:[0-9]{2}$/;
 const bad = () => new EndpointError('bad input');
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+// Имя предмета и ключ пары: ограничены по длине, служебные имена объекта не принимаются
+const okName = (s, max = 300) => s.length <= max && !['__proto__', 'constructor', 'prototype'].includes(s);
+const cut = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const dm = (d) => d.slice(8) + '.' + d.slice(5, 7);
 const LOG_MAX = 200;
 const LOG_SHOW = 50;
@@ -30,12 +34,13 @@ const lessons = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'пара' : n % 10 >= 
 
 // Снимает перенос: удаляет запись об отмене и новую пару, на которую она указывала
 function undoOne(se, date, ev) {
-  const ed = se[date] && se[date][ev];
+  if (!has(se, date) || !has(se[date], ev)) return false;
+  const ed = se[date][ev];
   if (ed && ed.moved_to) {
     const i = ed.moved_to.indexOf('|');
     const d2 = ed.moved_to.slice(0, i);
     const k2 = ed.moved_to.slice(i + 1);
-    if (se[d2]) { delete se[d2][k2]; if (!Object.keys(se[d2]).length) delete se[d2]; }
+    if (has(se, d2)) { delete se[d2][k2]; if (!Object.keys(se[d2]).length) delete se[d2]; }
   }
   if (se[date]) { delete se[date][ev]; if (!Object.keys(se[date]).length) delete se[date]; }
   return !!ed;
@@ -90,8 +95,11 @@ export default endpoint(async (input, u) => {
   if (!(await canEdit(u.username, user))) throw new EndpointError('forbidden');
   if (!user.course) throw new EndpointError('no course');
   const sk = user.course + '_' + user.stream;
-  const edits = await store.get('edits', {});
-  const ren = await store.get('renames', {});
+  const base = await store.getRaw(['edits', 'renames']);
+  const parse = (k) => { try { return JSON.parse(base.get(k)) || {}; } catch (e) { return {}; } };
+  const edits = parse('edits');
+  const ren = parse('renames');
+  const before = [JSON.stringify(edits[sk] || {}), JSON.stringify(ren[sk] || {})];
   const se = edits[sk] || {};
   const sr = ren[sk] || {};
   const a = input.action;
@@ -99,6 +107,7 @@ export default endpoint(async (input, u) => {
   const date = String(input.date || '');
   const start = String(input.start || '');
   const evKey = orig + '[' + start + ']';
+  if (!okName(orig)) throw bad();
   let changed = true;
   let roomCount = 0;
   let note = '';
@@ -107,7 +116,8 @@ export default endpoint(async (input, u) => {
   if (a === 'cancel' || a === 'move') {
     if (!orig || !D.test(date) || !T.test(start)) throw bad();
     se[date] = se[date] || {};
-    const title = String(input.summary || orig).trim() || orig;
+    const title = cut(input.summary || orig, 300) || orig;
+    if (!okName(title)) throw bad();
     if (a === 'cancel') {
       se[date][evKey] = { deleted: true };
       note = '❌ Пара отменена: ' + title + NL + dm(date) + ' в ' + start;
@@ -117,7 +127,9 @@ export default endpoint(async (input, u) => {
       const ns = String(input.newStart || '');
       const ne = String(input.newEnd || '');
       if (!D.test(nd) || !T.test(ns) || !T.test(ne)) throw bad();
-      const desc = [input.teacher ? 'Преподаватель: ' + input.teacher : '', input.room ? 'Аудитория: ' + input.room : ''].filter(Boolean).join(NL);
+      const teacher = cut(input.teacher, 200);
+      const place = cut(input.room, 100);
+      const desc = [teacher ? 'Преподаватель: ' + teacher : '', place ? 'Аудитория: ' + place : ''].filter(Boolean).join(NL);
       const nk = title + '[' + ns + ']';
       se[nd] = se[nd] || {};
       se[nd][nk] = { new: true, new_summary: title, new_desc: desc, start_time: ns, end_time: ne };
@@ -179,6 +191,7 @@ export default endpoint(async (input, u) => {
     logText = '↩️ Возврат времени: ' + subj + ', ' + todo.length + ' ' + lessons(todo.length);
   } else if (a === 'undo') {
     const ev = String(input.ev || '');
+    if (!D.test(date) || !ev || !okName(ev, 400)) throw bad();
     if (undoOne(se, date, ev)) logText = '↩️ Возврат: ' + ev.split('[')[0] + ', ' + dm(date);
   } else if (a === 'rename') {
     if (!orig) throw bad();
@@ -230,11 +243,13 @@ export default endpoint(async (input, u) => {
   if (changed) {
     edits[sk] = se;
     ren[sk] = sr;
-    await store.set('edits', edits);
-    await store.set('renames', ren);
+    // Пишем только то, что изменили, и только если базу не поменял параллельный запрос: чужие правки не затираются
+    const clash = () => new EndpointError('Расписание только что изменил кто-то ещё. Повторите действие.');
+    if (JSON.stringify(se) !== before[0] && !(await store.swap('edits', base.get('edits'), edits))) throw clash();
+    if (JSON.stringify(sr) !== before[1] && !(await store.swap('renames', base.get('renames'), ren))) throw clash();
     if (logText) {
-      lg = lg.concat([{ t: Date.now(), by: who(u), text: logText }]).slice(-LOG_MAX);
-      await store.set(lk, lg);
+      const row = { t: Date.now(), by: who(u), text: logText.slice(0, 700) };
+      await store.update(lk, [], (l) => (lg = l.concat([row]).slice(-LOG_MAX)));
     }
   }
 

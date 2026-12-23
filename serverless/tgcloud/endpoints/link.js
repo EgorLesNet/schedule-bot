@@ -10,16 +10,16 @@ export default endpoint(async (input, u) => {
   const original = String(input.original || '').trim();
   const date = String(input.date || '');
   const start = String(input.start || '');
-  if (!original) throw new EndpointError('bad input');
+  if (!original || original.length > 300 || (!input.all && (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date) || !/^[0-9]{2}:[0-9]{2}$/.test(start)))) throw new EndpointError('bad input');
   const key = input.all ? original + '|*' : original + '|' + date + '|' + start;
-  const links = await store.loadLinks(user.course, user.stream);
-  if (input.action === 'delete') {
-    delete links[key];
-  } else {
-    const url = String(input.url || '').trim();
-    if (!/^https?:[/][/][^ ]{3,500}$/.test(url)) throw new EndpointError('bad url');
-    links[key] = url;
+  let url = '';
+  if (input.action !== 'delete') {
+    url = String(input.url || '').trim();
+    if (!/^https?:[/][/][^\s<>"'\\]{3,500}$/i.test(url)) throw new EndpointError('bad url');
   }
-  await store.saveLinks(user.course, user.stream, links);
+  await store.update(store.linkKey(user.course, user.stream), {}, (links) => {
+    if (url) links[key] = url; else delete links[key];
+    return links;
+  });
   return { ok: true };
 });

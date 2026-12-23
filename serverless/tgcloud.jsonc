@@ -1,6 +1,10 @@
 {
   "static": {
-    "source": "web"
+    "source": "web",
+    // Скрипты выполняются только из приложения и telegram.org. Хеши — встроенные скрипты index.html, их сверяет tests/security.test.mjs
+    "headers": [
+      { "path": "/*", "set": { "Content-Security-Policy": "script-src 'self' https://telegram.org 'sha256-+9MuRjGAB2/MxTRMCX+1y0bN4DXLP74YzA7kdDPUMzY=' 'sha256-JtUw+VbguQ2vXiGHRL8+EnhJ2kKAQ+yUNbisl5SSX/g='; object-src 'none'; base-uri 'none'", "Permissions-Policy": "geolocation=(), microphone=()" } }
+    ]
   },
   "schedules": {
     "tick": { "task": "tick", "cron": "* * * * *" }

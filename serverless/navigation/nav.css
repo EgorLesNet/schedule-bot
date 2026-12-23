@@ -13,3 +13,7 @@ html.sb-glisse-ready main#view{padding-bottom:calc(104px + max(env(safe-area-ins
 #glisse-tabs .lg-tab[data-selected]{color:var(--tg-theme-button-color,#2481cc)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#glisse-tabs .lg-tab-bar-glass{background:var(--tg-theme-secondary-bg-color,#f1f1f4)}}
 @media(prefers-reduced-motion:reduce){#glisse-tabs *,#glisse-tabs *::before,#glisse-tabs *::after{transition:none!important;animation:none!important}}
+/* Подложка плотнее, чтобы текст страницы не спорил с подписями; светлая метка — чтобы выбранный пункт читался. */
+#glisse-tabs .lg-tab-bar-glass{--lg-glass:color-mix(in srgb,var(--tg-theme-bg-color,var(--sb-browser-bg,#fff)) 88%,transparent)}
+#glisse-tabs .lg-tab-bar{--lg-tab-selection:transparent;--lg-tab-well:color-mix(in srgb,var(--tg-theme-button-color,#2481cc) 13%,transparent)}
+@media(max-width:360px){#glisse-tabs .lg-tab,#glisse-tabs .lg-tab-copy{font-size:9.5px;letter-spacing:-.02em}}

@@ -29,14 +29,15 @@ export default endpoint(async (input, u) => {
   const teacher = clean(input.teacher, 100);
   const room = clean(input.room, 60);
   const desc = [teacher && 'Преподаватель: ' + teacher, room && 'Аудитория: ' + room].filter(Boolean).join('\n');
-  const edits = await store.get('edits', {});
+  const raw = (await store.getRaw(['edits'])).get('edits');
+  const edits = (raw && JSON.parse(raw)) || {};
   const scope = course + '_' + stream;
   const days = edits[scope] || (edits[scope] = {});
   const entries = days[date] || (days[date] = {});
   const key = subject + '[' + start + ']';
   if (Object.prototype.hasOwnProperty.call(entries, key)) throw new EndpointError('На эту пару уже есть правка расписания');
   entries[key] = { new: true, new_summary: subject, new_desc: desc, start_time: start, end_time: end };
-  await store.set('edits', edits);
+  if (!(await store.swap('edits', raw, edits))) throw new EndpointError('Расписание только что изменил кто-то ещё. Повторите действие.');
   const text = '➕ Добавлена пара: ' + subject + '\n' + date.split('-').reverse().join('.') + ' · ' + start + '–' + end + (desc ? '\n' + desc : '');
   let notified = null;
   try { notified = await notifyStream(course, stream, text, u.id); } catch (_) {}

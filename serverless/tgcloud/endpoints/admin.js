@@ -23,14 +23,13 @@ export default endpoint(async (input, u) => {
   if (a === 'assistant_add' || a === 'assistant_del' || a === 'role_set') {
     const uname = String(input.username || '').split('@').join('').trim().toLowerCase();
     if (!/^[a-z][a-z0-9_]{2,31}$/.test(uname)) throw new EndpointError('bad username');
-    let list = await store.get('assistants', []);
-    const roles = await store.get('roles', {});
+    const list = await store.get('assistants', []);
     if (a === 'assistant_add') {
-      list = list.filter((x) => x !== uname);
-      list.push(uname);
+      await store.update('assistants', [], (l) => l.filter((x) => x !== uname).concat([uname]));
     } else if (a === 'assistant_del') {
-      list = list.filter((x) => x !== uname);
-      delete roles[uname];
+      await store.update('assistants', [], (l) => l.filter((x) => x !== uname));
+      await store.update('roles', {}, (r) => { delete r[uname]; return r; });
+      await store.update('idbind', {}, (b) => { delete b[uname]; return b; });
     } else {
       if (!list.includes(uname)) throw new EndpointError('not an assistant');
       const entries = await allEntries();
@@ -48,10 +47,8 @@ export default endpoint(async (input, u) => {
         if (!faculty && !course && !stream) { scopes.length = 0; break; }
         scopes.push({ faculty, course, stream });
       }
-      if (scopes.length) roles[uname] = scopes; else delete roles[uname];
+      await store.update('roles', {}, (r) => { if (scopes.length) r[uname] = scopes; else delete r[uname]; return r; });
     }
-    await store.set('assistants', list);
-    await store.set('roles', roles);
     return listView();
   }
   throw new EndpointError('bad action');

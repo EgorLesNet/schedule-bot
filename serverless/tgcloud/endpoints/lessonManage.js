@@ -11,7 +11,8 @@ export default endpoint(async (input, u) => {
   if (!course || !stream || input.course !== course || input.stream !== stream || !(await canEdit(u.username, user))) throw new EndpointError('Нет доступа или поток изменился');
   const date = input.date;
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new EndpointError('Некорректная дата');
-  const edits = await store.get('edits', {}), scope = course + '_' + stream;
+  const raw = (await store.getRaw(['edits'])).get('edits');
+  const edits = (raw && JSON.parse(raw)) || {}, scope = course + '_' + stream;
   const days = edits[scope] || {}, entries = days[date] || {};
   const referenced = key => Object.values(days).some(day => Object.values(day).some(ed => ed.moved_to === date + '|' + key));
   if (input.action === 'list') {
@@ -37,7 +38,7 @@ export default endpoint(async (input, u) => {
   } else throw new EndpointError('Неизвестное действие');
   if (!Object.keys(entries).length) delete days[date];
   edits[scope] = days;
-  await store.set('edits', edits);
+  if (!(await store.swap('edits', raw, edits))) throw new EndpointError('Расписание только что изменил кто-то ещё. Повторите действие.');
   let notified = null;
   try { notified = await notifyStream(course, stream, text, u.id); } catch (_) {}
   return { ok: true, notified };

@@ -16,7 +16,7 @@ html.sb-glass-theme :is(.ux-group[open]>.ux-body,.sheet-section[open]){backgroun
 html.sb-glass-theme .sb-glass-surface:not(dialog){position:relative;isolation:isolate}
 html.sb-glass-theme dialog.sb-glass-surface{isolation:isolate}
 html.sb-glass-theme .sb-glass-surface.sb-glass-rendered{background:transparent!important;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 6px 24px var(--sb-drop)}
-.sb-glass-layer{position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;overflow:hidden;--lg-glass:var(--sb-surface);--lg-edge:var(--sb-edge);--lg-drop:var(--sb-drop);--lg-blur:14px;--lg-refraction:.28;--lg-rim-saturation:1.1}
+.sb-glass-layer{position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;overflow:hidden;--lg-glass:var(--sb-surface);--lg-edge:var(--sb-edge);--lg-drop:var(--sb-drop);--lg-blur:14px;--lg-saturate:1.1}
 .sb-glass-layer>.sb-card-glass{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
 html.sb-glass-theme :is(input[type=text],input[type=url],input[type=search],input[type=date],input[type=time],select,textarea){background:var(--sb-field);border-color:var(--sb-edge);box-shadow:inset 0 0 0 .5px var(--sb-drop);color:var(--sb-text)}
 html.sb-glass-theme :is(input,textarea)::placeholder{color:var(--sb-muted);opacity:1}

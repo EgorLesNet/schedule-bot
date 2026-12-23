@@ -590,23 +590,7 @@ async def send_homework_reminders():
             logging.error(f"reminder error: {e}")
 
 
-async def check_for_updates():
-    try:
-        response = requests.get(GITHUB_RAW_URL, timeout=15)
-        if response.status_code != 200:
-            return
-        new_content = response.text
-        with open(__file__, "r", encoding="utf-8") as f:
-            current_content = f.read()
-        if new_content == current_content:
-            return
-        with open(__file__, "w", encoding="utf-8") as f:
-            f.write(new_content)
-        save_last_update()
-        if application:
-            await application.bot.send_message(chat_id=ADMIN_USERNAME, text="✅ Бот автоматически обновлен до последней версии из GitHub!")
-    except Exception as e:
-        logging.error(f"update check error: {e}")
+# Самообновление из GitHub удалено: оно подменяло файл бота без проверки подлинности.
 
 
 async def scheduler():
@@ -616,9 +600,6 @@ async def scheduler():
             refresh_schedules()
         if now.hour == 20 and now.minute == 0:
             await send_homework_reminders()
-            await asyncio.sleep(60)
-        elif now.hour == 9 and now.minute == 0:
-            await check_for_updates()
             await asyncio.sleep(60)
         await asyncio.sleep(30)
 

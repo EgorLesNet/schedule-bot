@@ -8,19 +8,21 @@ const MAX = 15;
 export const loadHist = (c, s) => store.get(key(c, s), {});
 
 export async function pushVersion(c, s, hk, text, by, prev) {
-  const all = await loadHist(c, s);
+  await store.update(key(c, s), {}, (all) => {
   const list = all[hk] || [];
   if (!list.length && prev !== undefined && prev !== text) list.push({ t: 0, by: '', text: prev });
-  if (list.length && list[list.length - 1].text === text) return;
+  if (list.length && list[list.length - 1].text === text) return undefined;
   list.push({ t: Date.now(), by, text });
   all[hk] = list.slice(-MAX);
-  await store.set(key(c, s), all);
+  return all;
+  });
 }
 
 export async function moveHist(c, s, from, to) {
-  const all = await loadHist(c, s);
-  if (!all[from]) return;
+  await store.update(key(c, s), {}, (all) => {
+  if (!all[from]) return undefined;
   all[to] = (all[to] || []).concat(all[from]).slice(-MAX);
   delete all[from];
-  await store.set(key(c, s), all);
+  return all;
+  });
 }

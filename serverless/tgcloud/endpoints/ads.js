@@ -79,10 +79,11 @@ export default endpoint(async (input, u) => {
     const clicks = clean(input.clicks, 10, known);
     if (Object.keys(views).length || Object.keys(clicks).length) {
       const key = 'adstat:' + today();
-      const day = await store.get(key, {});
+      await store.update(key, {}, (day) => {
       for (const [id, n] of Object.entries(views)) { day[id] = day[id] || { v: 0, c: 0 }; day[id].v += n; }
       for (const [id, n] of Object.entries(clicks)) { day[id] = day[id] || { v: 0, c: 0 }; day[id].c += n; }
-      await store.set(key, day);
+      return day;
+      });
     }
     return { ok: true };
   }

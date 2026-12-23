@@ -23,6 +23,13 @@ export function attachmentOf(m) {
 
 export const plain = (f) => ({ kind: f.kind, fid: f.fid, uid: f.uid, name: f.name, size: f.size });
 
+// Исполняемые и установочные форматы нельзя прикладывать ни к ДЗ, ни к материалам: файл уходит всему потоку
+export const RISKY = /[.](apk|xapk|exe|msi|bat|cmd|com|scr|dll|jar|js|jse|vbs|vbe|ps1|sh|lnk|iso|dmg|pkg|app|hta|reg|appx|msix)$/i;
+export async function riskyIn(uid, ids) {
+  const x = (await getInbox(uid)).find((f) => ids.includes(f.id) && RISKY.test(String(f.name).trim()));
+  return x ? x.name : '';
+}
+
 const inboxKey = (uid) => 'inbox:' + uid;
 
 export async function getInbox(uid) {
@@ -33,27 +40,30 @@ export async function getInbox(uid) {
 // Возвращает true, если об этом файле стоит ответить (из альбома отвечаем один раз)
 export async function addInbox(uid, att) {
   const now = Date.now();
-  const list = (await getInbox(uid)).filter((x) => x.uid !== att.uid);
-  const prev = list[list.length - 1];
-  const first = !(att.group && prev && prev.group === att.group);
+  let first = true;
+  // Файлы альбома приходят одновременно, поэтому запись атомарная: ни один не теряется
+  await store.update(inboxKey(uid), [], (all) => {
+  const list = all.filter((x) => now - x.at < KEEP && x.uid !== att.uid);
+  first = !(att.group && list.some((x) => x.group === att.group));
   list.push(Object.assign({ id: now.toString(36) + list.length + Math.floor(Math.random() * 1296).toString(36) }, att, { at: now }));
-  await store.set(inboxKey(uid), list.slice(-MAX_INBOX));
+  return list.slice(-MAX_INBOX);
+  });
   return first;
 }
 
 export async function dropInbox(uid, ids) {
-  await store.set(inboxKey(uid), (await getInbox(uid)).filter((x) => !ids.includes(x.id)));
+  await store.update(inboxKey(uid), [], (all) => all.filter((x) => !ids.includes(x.id)));
 }
 
 export async function takeFromInbox(uid, ids) {
   const all = await getInbox(uid);
   const take = all.filter((x) => ids.includes(x.id));
-  if (take.length) await store.set(inboxKey(uid), all.filter((x) => !ids.includes(x.id)));
+  if (take.length) await dropInbox(uid, ids);
   return take;
 }
 
 export const loadFiles = (c, s) => store.get('hwfiles:' + c + '_' + s, {});
-export const saveFiles = (c, s, d) => store.set('hwfiles:' + c + '_' + s, d);
+export const updateFiles = (c, s, fn) => store.update('hwfiles:' + c + '_' + s, {}, fn);
 
 export function mergeFiles(old, add) {
   const out = old.slice();

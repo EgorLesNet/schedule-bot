@@ -1,6 +1,6 @@
 # Нижнее меню на Glisse
 
-Изолированный React TabBar из glisse@0.4.3. Остальные экраны остаются на существующем JavaScript.
+Изолированный React TabBar из glisse@1.0.2. Остальные экраны остаются на существующем JavaScript.
 
 Перед синхронизацией web/ в проект Telegram Serverless:
 

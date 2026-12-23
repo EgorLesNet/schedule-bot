@@ -210,9 +210,9 @@ export default endpoint(async (p, u) => {
   if (a === 'remove_att') {
     const uid = Number(p.uid);
     if (!Number.isSafeInteger(uid)) fail('bad input');
+    if (!(await getAttendee(session.id, uid))) return { ok: true };
     await removeAttendee(session.id, uid);
-    const mine = await store.get('clubmine:' + uid, []);
-    await store.set('clubmine:' + uid, mine.filter((x) => x.sid !== session.id));
+    await store.update('clubmine:' + uid, [], (mine) => (mine ? mine.filter((x) => x.sid !== session.id) : undefined));
     return { ok: true };
   }
   if (a === 'delete_session') {

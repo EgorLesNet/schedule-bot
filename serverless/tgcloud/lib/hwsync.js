@@ -1,6 +1,6 @@
 import * as store from './store.js';
 import { loadCourse } from './schedule.js';
-import { loadFiles, saveFiles, mergeFiles } from './files.js';
+import { updateFiles, mergeFiles } from './files.js';
 
 const norm = (s) => String(s).trim().toLowerCase();
 
@@ -21,18 +21,13 @@ function counterparts(ctx, stream, original, date) {
 
 // Возвращает массив потоков-двойников, в которые ТЕКСТ ДЗ тоже скопирован (для уведомлений)
 export async function applyHw(course, stream, original, date, text) {
-  const own = await store.loadHw(course, stream);
-  const key = original + '|' + date;
-  if (text) own[key] = text; else delete own[key];
-  await store.saveHw(course, stream, own);
+  const put = (s, k) => store.update(store.hwKey(course, s), {}, (hw) => { if (text) hw[k] = text; else delete hw[k]; return hw; });
+  await put(stream, original + '|' + date);
   const touched = [];
   try {
     const ctx = await loadCourse(course, stream);
     for (const c of counterparts(ctx, stream, original, date)) {
-      const hw = await store.loadHw(course, c.stream);
-      const k2 = c.original + '|' + date;
-      if (text) hw[k2] = text; else delete hw[k2];
-      await store.saveHw(course, c.stream, hw);
+      await put(c.stream, c.original + '|' + date);
       touched.push(c.stream);
     }
   } catch (e) {}
@@ -48,13 +43,14 @@ export async function applyFiles(course, stream, original, date, mode, files) {
     for (const c of counterparts(ctx, stream, original, date)) targets.push({ stream: c.stream, key: c.original + '|' + date });
   } catch (e) {}
   for (const t of targets) {
-    const all = await loadFiles(course, t.stream);
+    await updateFiles(course, t.stream, (all) => {
     if (mode === 'clear') delete all[t.key];
     else if (mode === 'remove') {
       const left = (all[t.key] || []).filter((f) => !files.includes(f.uid));
       if (left.length) all[t.key] = left; else delete all[t.key];
     } else all[t.key] = mergeFiles(all[t.key] || [], files);
-    await saveFiles(course, t.stream, all);
+    return all;
+    });
   }
   return targets.length - 1;
 }
