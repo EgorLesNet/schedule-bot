@@ -43,7 +43,11 @@ async function indexList(sid) {
   return out;
 }
 
+// sid попадает в шаблон LIKE, где % и _ — подстановочные знаки: с чужим значением выборка захватила бы участников других занятий.
+const SID = /^[a-z0-9]{1,40}$/;
+
 export async function listAttendees(sid) {
+  if (typeof sid !== 'string' || !SID.test(sid)) return [];
   if (typeof ops.like === 'function') {
     try {
       const rows = await db.select().from(kv).where(ops.like(kv.key, 'clubatt:' + sid + ':%')).limit(MAX_INDEX).all();
